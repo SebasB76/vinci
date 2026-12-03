@@ -106,7 +106,7 @@ Valores de apertura: `embedded` (dentro de WhatsApp), `external_browser` (otra a
 |---|---|---|---|---|---|
 | `plain_url` | `not_tested` | `external_browser` | `external_tab` | iPhone y Web: sí | iPhone y Web: sí, al primer intento |
 | `cta_url` | `not_tested` | `external_browser` | `external_tab` | iPhone y Web: sí | iPhone y Web: sí, al primer intento |
-| `cta_url_webview` | `not_tested` | `embedded` | `external_tab` | iPhone y Web: sí | iPhone y Web: sí, al primer intento |
+| `cta_url_webview` | `embedded` | `embedded` | `external_tab` | iPhone y Web: sí | iPhone y Web: sí, al primer intento |
 | `cta_url_webview_fork` | `not_tested` | `embedded` | `external_tab` | iPhone y Web: sí | iPhone y Web: sí, al primer intento |
 | `open_webview` | `not_tested` | `unsupported` | `unsupported` | No aplica | No aplica |
 
@@ -128,7 +128,9 @@ iPhone: iOS 17.5.1, WhatsApp 2.26.39 (lo dice el agente del navegador del webvie
 - Lo que separa `cta_url` de `cta_url_webview` son los campos del botón (`webview_interaction`, `landing_page_url`)
   y los `tap_target` de `messageParamsJson`. El nodo `biz` es el mismo en las dos.
 
-Android queda `not_tested`: el usuario no tiene un teléfono Android para esta prueba.
+Android: el capitán confirmó el 2026-12-03 que los botones de Vinci (formulario del token, panel de entregas,
+«Ver mis notas», repasos) abren la página dentro de WhatsApp. Vinci usa `cta_url_webview`
+(`hermes/whatsapp/url_button.js`); las otras variantes siguen `not_tested` en Android porque no se probaron una por una.
 
 ## Veredicto
 
@@ -137,7 +139,7 @@ Android queda `not_tested`: el usuario no tiene un teléfono Android para esta p
 | Requisito | Resultado |
 |---|---|
 | Sin Cloud API ni Flow registrado | Cumple: puente Baileys existente y nuestro backend. |
-| Dentro de Android | Sin comprobar: no hubo un teléfono Android. |
+| Dentro de Android | Cumple con `cta_url_webview`: el capitán lo confirmó el 2026-12-03 con los botones de Vinci. |
 | Dentro de iPhone | Cumple con `cta_url_webview` y `cta_url_webview_fork`. |
 | Dentro de WhatsApp Web | No cumple: todas las variantes abren en otra pestaña. |
 | Datos en nuestro backend | Cumple en iPhone y Web, con el identificador de ejecución. |

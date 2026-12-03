@@ -517,7 +517,7 @@ una vez, y guarda una copia en tu PC.
 1. Pregúntale a Vinci algo de ahí: «¿cuál es mi promedio?», «¿qué materias aprobé?», «¿cuándo son mis finales?»,
    «¿qué materias puedo registrar?», «¿cuántas horas de prácticas me faltan?», «¿tengo deudas?».
 2. Si no tiene copia, te manda el botón «🎓 Conectar Académico» (en Telegram abre como Mini App; en WhatsApp, dentro
-   de WhatsApp en el iPhone).
+   de WhatsApp en el iPhone y en Android).
 3. En la página, escribe tu usuario de ESPOL y toca «Siguiente».
 4. Escribe tu contraseña y el código de la imagen, y toca «Ingresar». Si el código no era, la página te muestra lo
    que dijo el Académico y otra imagen.

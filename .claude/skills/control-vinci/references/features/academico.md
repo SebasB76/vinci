@@ -40,4 +40,4 @@ Verify without the captain's password:
 - Never send «actualiza mi Académico» or press «🎓 Conectar Académico» to test: it needs the
   captain's password and CAPTCHA.
 The full sign-in, wrong CAPTCHA and LID chat are covered by the E2E against a fake portal.
-Phone only: the page inside WhatsApp on the iPhone.
+Phone only: the page inside WhatsApp, on iPhone or Android.

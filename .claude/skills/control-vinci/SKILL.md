@@ -85,8 +85,8 @@ All take `--json` and exit 1 on failure; a failure says what to run next.
   friend. A friend's profile (`amigo-<name>`) holds their private chats: open it only to debug a problem they
   reported, and quote no more than needed.
 - When the captain sends a screenshot of a bot chat, also `chat`/`tg read` or `whatsapp` that chat.
-- Report what you checked with the command output. What only a phone shows (the iPhone webview
-  inside WhatsApp, how a poll looks) stays on the captain's list.
+- Report what you checked with the command output. What only a phone shows (the webview
+  inside WhatsApp on iPhone or Android, how a poll looks) stays on the captain's list.
 
 ## After a change to a prompt, a tool description or the model
 

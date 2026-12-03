@@ -6,7 +6,7 @@ WhatsApp's formatting. WhatsApp has no inline buttons: a message's buttons follo
 (poll id → option → callback data) so the plugin can run the vote as the button (`espol-bot whatsapp-comando voto`).
 A card with one button gets its undo as a second option, since a poll needs two: changing the vote undoes it.
 A page (the /token form, the dashboard) goes as a URL button (the bridge's /send-url-button, which setup.sh adds:
-hermes/whatsapp/vinci-bridge.js); on iPhone it opens inside WhatsApp. A bridge without that route gets the link as text.
+hermes/whatsapp/vinci-bridge.js); on iPhone and Android it opens inside WhatsApp. A bridge without that route gets the link as text.
 
 `espol-bot whatsapp-vincular` (hermes/whatsapp/vincular.mjs) links the number with an 8-character code typed on
 its phone and lists its groups. It writes the session the bridge uses, <hermes>/platforms/whatsapp/session, so it

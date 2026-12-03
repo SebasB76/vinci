@@ -89,7 +89,7 @@ Do steps 3 to 6 without asking. A PR is not done until the bots run it.
 5. From the PC: `vinci-check remote doctor` (or `espol-bot doctor` in the container's **Terminal**).
 6. `vinci-check remote run vinci-check smoke` (about 45 s), plus a
    `vinci-check say` or `vote` that exercises the change itself, the same way.
-7. Report only what still needs the captain's phone: WhatsApp replies and iPhone webviews.
+7. Report only what still needs the captain's phone: WhatsApp replies and webviews inside WhatsApp.
 
 ## Ways to hurt yourself
 

@@ -3398,7 +3398,7 @@ def test_whatsapp_friend(tmp_path):
         assert [m for m in wa.sent[mark:] if m["path"] == "send-url-button" and m["chatId"] == captain_jid
                 and m["buttonText"] == "📋 Ver mis entregas"], wa.sent[mark:]
         assert not [m for m in wa.messages_to(GROUP_WA, mark) if m["path"] == "send-url-button"], "su panel, no al grupo"
-        report.append("/entregas le da a Angel un botón a su panel de entregas, que en el iPhone "
+        report.append("/entregas le da a Angel un botón a su panel de entregas, que en el teléfono "
                       "abre dentro de WhatsApp: marcar una llega a Vinci por el relé y Vinci la cuenta como entregada "
                       "sin el modelo, igual que «/marca s… ok» escrito en el chat. En un grupo, /entregas y «@vinci "
                       "mándame el panel» (show_page) mandan el botón a su chat privado, y el grupo lee «Te lo mandé "

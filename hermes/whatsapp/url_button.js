@@ -1,6 +1,6 @@
 // POST /send-url-button {chatId, text, buttonText, url, footer?, replyTo?}: a message with one button that opens a page.
 // The recipe is the one the webview experiment saw open inside WhatsApp on iPhone (experiments/whatsapp-webview,
-// variant cta_url_webview); WhatsApp Web opens it in a new tab, like any link. Baileys' sendMessage drops
+// variant cta_url_webview), and it opens inside WhatsApp on Android too; WhatsApp Web opens it in a new tab, like any link. Baileys' sendMessage drops
 // caller stanza nodes, so this relays through the bridge's socket and send queue itself.
 import { generateWAMessageFromContent, generateMessageIDV2 } from '@whiskeysockets/baileys';
 

@@ -161,10 +161,10 @@ def for_subject(classes: list[Clase], code: str) -> list[Clase]:
 
 
 def occurrences(classes: list[Clase], start: datetime, end: datetime, tz: ZoneInfo,
-                code: str | None = None) -> list[tuple[datetime, Clase]]:
-    """Every class start in [start, end), in order."""
+                code: str | None = None, resume: date | None = None) -> list[tuple[datetime, Clase]]:
+    """Every class start in [start, end), in order; none before `resume` (classes suspended until that day)."""
     found = []
-    day = start.astimezone(tz).date()
+    day = max(start.astimezone(tz).date(), resume) if resume else start.astimezone(tz).date()
     last = end.astimezone(tz).date()
     while day <= last:
         for c in classes:

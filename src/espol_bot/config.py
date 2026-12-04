@@ -68,6 +68,7 @@ class BotConfig:
     study_page: str = DEFAULT_STUDY_URL          # empty: no study pages
     features_page: str = DEFAULT_FEATURES_URL    # empty: no features page, and the news go without its button
     semester_end: date | None = None             # the last day of classes; None: the aula term's end
+    classes_resume: date | None = None           # classes suspended until this day: no class notices nor briefs
     notes_folder: Path | None = None  # the captain's class notes (notes.py); None: not read
     notes_idle_minutes: int = 15
     vinci_toolsets: tuple[str, ...] = ()
@@ -122,6 +123,12 @@ def load_bot_config(core: CoreConfig | None = None) -> BotConfig:
     brief_minutes = int(clases.get("brief_minutos_antes", 30))
     if not 5 <= brief_minutes <= 180:
         raise ConfigError("brief_minutos_antes debe estar entre 5 y 180")
+    resume_raw = clases.get("sin_clases_hasta") or None
+    try:
+        classes_resume = resume_raw if isinstance(resume_raw, date) or resume_raw is None \
+            else date.fromisoformat(str(resume_raw))
+    except ValueError:
+        raise ConfigError(f"[clases] sin_clases_hasta debe ser una fecha AAAA-MM-DD, no {resume_raw!r}") from None
 
     profile = str(hermes.get("perfil", "vinci"))
     if not PROFILE_RE.fullmatch(profile) or profile == "default":
@@ -215,6 +222,7 @@ def load_bot_config(core: CoreConfig | None = None) -> BotConfig:
         study_page=study_url,
         features_page=features_url,
         semester_end=semester_end,
+        classes_resume=classes_resume,
         notes_folder=Path(folder).expanduser() if folder and not friend else None,
         notes_idle_minutes=idle,
         vinci_toolsets=_names(tools.get("vinci", []), "vinci"),

@@ -80,7 +80,7 @@ guarda desde ese grupo, no desde tu chat privado.
 
 **El brief antes de cada clase.** 30 minutos antes de cada clase de tu horario (`brief_minutos_antes`), Vinci te
 manda el brief a este chat: repaso de la clase anterior, lo que vence, material nuevo, conceptos clave y una pregunta
-para el profesor. Si le respondes, Vinci sabe que hablas de esa materia. Los apuntes de tu computadora (`[notes]
+para el profesor. Si le respondes, Vinci sabe que hablas de esa materia. En vacaciones o con las clases suspendidas, pon en `sin_clases_hasta` el día en que vuelven: hasta entonces no llegan briefs ni avisos de clase. Los apuntes de tu computadora (`[notes]
 folder`) también llegan aquí: las preguntas `//vinci` y el resumen con feedback al terminar la clase.
 
 **Novedades y todo lo que hace Vinci.** Cuando Vinci aprende algo nuevo, te llega una vez «🆕 Novedades de Vinci»,

@@ -1041,7 +1041,8 @@ def _upcoming(ctx: Ctx, days: int, code: str | None = None) -> list[dict]:
     return [{"materia": c.materia, "nombre": names.get(c.materia, c.materia),
              "cuando": f"{timefmt.DAYS_LONG[start.weekday()]} {start.day} {timefmt.MONTHS[start.month - 1]}, "
                        f"{c.inicio:%H:%M}–{c.fin:%H:%M}", "aula": c.aula}
-            for start, c in horario.occurrences(classes, now, now + timedelta(days=days), ctx.cfg.core.tz, code)]
+            for start, c in horario.occurrences(classes, now, now + timedelta(days=days), ctx.cfg.core.tz, code,
+                                                ctx.cfg.classes_resume)]
 
 
 def _todo_due(ctx: Ctx, value, now: datetime) -> tuple[datetime | None, bool]:
@@ -2661,7 +2662,8 @@ def _class_subject(ctx: Ctx) -> materias.Subject | None:
     except ConfigError:
         return None
     found = None
-    for start, clase in horario.occurrences(classes, now - timedelta(hours=8), now + timedelta(seconds=1), tz):
+    for start, clase in horario.occurrences(classes, now - timedelta(hours=8), now + timedelta(seconds=1), tz,
+                                            resume=ctx.cfg.classes_resume):
         if start <= now <= clase.ends_on(start.astimezone(tz).date(), tz) + RECENT_CLASS:
             found = clase  # the latest class wins
     return materias.by_code(ctx.subjects(), materias.base_code(found.materia) or found.materia) if found else None

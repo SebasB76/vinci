@@ -207,7 +207,7 @@ def class_reminders(cfg: BotConfig, subjects: list, now: datetime) -> None:
         found = agenda.sessions(cfg, subject)
         lead = timedelta(minutes=cfg.brief_minutes)
         upcoming = [(start, c) for start, c in horario.occurrences(
-            list(found), now, now + lead + timedelta(seconds=1), cfg.core.tz, subject.code)
+            list(found), now, now + lead + timedelta(seconds=1), cfg.core.tz, subject.code, cfg.classes_resume)
             if now < start <= now + lead]
         if not upcoming:
             continue
@@ -286,20 +286,21 @@ def send_events(cfg: BotConfig, conn, events: list[dict], now: datetime) -> None
     for group in groups:
         people = members(cfg, group) if group in trusted else None
         batch = own + (_friend_events(cfg, conn, people) if people else [])
-        fresh, seen = [], set()
+        fresh, stale, seen = [], [], set()
         for ev in batch:
             key = _key(ev)
             if key in seen or conn.execute("SELECT 1 FROM group_news WHERE grupo = ? AND clave = ?",
                                            (group, key)).fetchone():
                 continue
             seen.add(key)
-            fresh.append(ev)
-        if not fresh:
-            continue
-        text, jids = news_text(fresh, cfg.core.tz, people)
-        _send(cfg, [group], text, jids)
+            # an old assignment the aula shows again (a course republished) is not news: it was due weeks ago
+            due = timefmt.parse(ev.get("due_at")) if ev["kind"] == "new_assignment" else None
+            (stale if due is not None and due < now else fresh).append(ev)
+        if fresh:
+            text, jids = news_text(fresh, cfg.core.tz, people)
+            _send(cfg, [group], text, jids)
         conn.executemany("INSERT OR IGNORE INTO group_news(grupo, clave, enviado) VALUES (?, ?, ?)",
-                         [(group, _key(ev), timefmt.iso(now)) for ev in fresh])
+                         [(group, _key(ev), timefmt.iso(now)) for ev in fresh + stale])
         conn.commit()
 
 

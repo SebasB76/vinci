@@ -1212,6 +1212,7 @@ def world(tmp_path: Path, env: dict[str, str] | None = None):
         config = config.replace('proveedor = "anthropic"', 'proveedor = "fakellm"')
         config = re.sub(r'^modelo = ".*"$', 'modelo = "fake"', config, count=1, flags=re.M)
         config = config.replace("request_interval_seconds = 0.5", "request_interval_seconds = 0")  # paced below
+        config = re.sub(r'^sin_clases_hasta = ".*"$', 'sin_clases_hasta = ""', config, count=1, flags=re.M)
         assert "\ntelegram = false\n" in config, "Vinci vive solo en WhatsApp"
         hosts = ", ".join(f'"{host}" = "{web.base}"' for host in (
             "docs.google.com", "drive.google.com", "drive.usercontent.google.com", "googleusercontent.com", "sharepoint.com"))
@@ -2965,6 +2966,17 @@ def test_whatsapp_friend(tmp_path):
         notices = say(GROUP_WA, captain_jid, "@vinci activa los avisos", "Capitán", group=True)
         assert "aviso antes de cada clase" in text_of(notices), text_of(notices)
         assert json.loads((data_dir / "amigos" / "whatsapp.json").read_text())["avisos"] == [GROUP_WA]
+        # classes suspended until after that Wednesday (vacations): the same tick says nothing and claims no brief
+        w.config_file.write_text(w.config.replace('sin_clases_hasta = ""', 'sin_clases_hasta = "2026-10-12"'),
+                                 encoding="utf-8")
+        mark = len(wa.sent)
+        run([bot, "agenda"], T_NO_TELEGRAM)
+        time.sleep(2)
+        assert not [m for m in wa.messages_to(GROUP_WA, mark) if "Clase en 30 min" in m.get("message", "")], \
+            fail("con sin_clases_hasta en el futuro, salió un aviso de clase")
+        with contextlib.closing(sqlite3.connect(data_dir / "espol.db")) as db:
+            assert not db.execute("SELECT 1 FROM briefs").fetchone(), "con las clases suspendidas no hay brief"
+        w.config_file.write_text(w.config, encoding="utf-8")
         mark = len(wa.sent)
         run([bot, "agenda"], T_NO_TELEGRAM)
         reminder = wa.wait_for(lambda b: [m for m in b.messages_to(GROUP_WA, mark)
@@ -2981,7 +2993,8 @@ def test_whatsapp_friend(tmp_path):
             "el recordatorio del viernes, días tarde, no debe salir"
         md.append(f"→ Vinci (aviso al grupo): {normalize(reminder[0]['message'])}\n")
         report.append("Con «@vinci activa los avisos», `espol-bot agenda` manda al grupo un recordatorio antes de la "
-                      "clase, una sola vez y sin el modelo, y el brief del capitán sigue llegando a su chat")
+                      "clase, una sola vez y sin el modelo, y el brief del capitán sigue llegando a su chat. Con "
+                      "`sin_clases_hasta` en el futuro (vacaciones), ese mismo tick no manda aviso ni brief")
 
         # 10c. The captain invites Angel: his own private chat gets the link to the page
         invited = say(captain_jid, captain_jid, "/amigo agregar 099 000 0002 Angel", "Capitán")
@@ -3511,6 +3524,7 @@ def test_whatsapp_friend(tmp_path):
         run([bot, "sondeo"], "2026-09-30T09:05:00-05:00")
         news = [m for m in wa.messages_to(GROUP_WA, mark) if "Novedades del aula" in m.get("message", "")]
         assert len(news) == 1 and "Coordenadas polares" in news[0]["message"], news
+        assert "Taller 0" not in news[0]["message"], "una tarea vieja que el aula vuelve a mostrar no es novedad"
         assert f"@{ANGEL_WA}" in news[0]["message"] and news[0].get("mentions") == [angel_jid], news[0]
         run([bot, "sondeo"], "2026-09-30T09:15:00-05:00")
         assert len([m for m in wa.messages_to(GROUP_WA, mark) if "Novedades del aula" in m.get("message", "")]) == 1

@@ -112,5 +112,37 @@
       "missing": false,
       "late": false
     }
+  },
+  {
+    "id": 66003,
+    "course_id": 601,
+    "name": "Taller 0: Límites",
+    "description": "<p>Taller 0: Límites. Reabierto al republicar el curso.</p>",
+    "due_at": "2026-09-10T04:59:00Z",
+    "lock_at": null,
+    "unlock_at": null,
+    "points_possible": 20,
+    "submission_types": [
+      "online_upload"
+    ],
+    "allowed_extensions": [
+      "pdf"
+    ],
+    "published": true,
+    "workflow_state": "published",
+    "created_at": "2026-09-01T15:00:00Z",
+    "updated_at": "2026-09-01T15:00:00Z",
+    "html_url": "{{BASE}}/courses/601/assignments/66003",
+    "submission": {
+      "assignment_id": 66003,
+      "workflow_state": "unsubmitted",
+      "submitted_at": null,
+      "score": null,
+      "grade": null,
+      "graded_at": null,
+      "excused": null,
+      "missing": false,
+      "late": false
+    }
   }
 ]

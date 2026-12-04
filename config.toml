@@ -82,6 +82,8 @@ max_mensajes_por_sondeo = 8
 # Cada bot de materia te manda su brief (repaso, entregas, material nuevo, conceptos clave y una
 # pregunta para la clase) estos minutos antes de cada clase de tu horario.
 brief_minutos_antes = 30
+# Sin avisos de clase ni briefs antes de este día (AAAA-MM-DD): clases suspendidas o vacaciones. Vacío: siempre.
+sin_clases_hasta = "2027-03-29"
 
 [submissions]
 # Materias cuyas actividades haces a mano y entregas en PDF (por su código). En el aviso de una tarea nueva y en

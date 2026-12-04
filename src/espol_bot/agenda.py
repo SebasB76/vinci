@@ -78,7 +78,7 @@ def sessions(cfg: BotConfig, subject: materias.Subject) -> dict[horario.Clase, l
 def next_session(cfg: BotConfig, subject: materias.Subject, now: datetime) -> datetime | None:
     """When the subject's next class session starts, within a week."""
     upcoming = horario.occurrences(list(sessions(cfg, subject)), now, now + timedelta(days=8), cfg.core.tz,
-                                   subject.code)
+                                   subject.code, cfg.classes_resume)
     return upcoming[0][0] if upcoming else None
 
 
@@ -294,7 +294,8 @@ def run_vinci(cfg: BotConfig, now: datetime) -> None:
 def _next_task(cfg: BotConfig, subject: materias.Subject, now: datetime) -> str | None:
     found = sessions(cfg, subject)
     upcoming = [(start, c) for start, c in horario.occurrences(
-        list(found), now, now + timedelta(minutes=cfg.brief_minutes, seconds=1), cfg.core.tz, subject.code)
+        list(found), now, now + timedelta(minutes=cfg.brief_minutes, seconds=1), cfg.core.tz, subject.code,
+        cfg.classes_resume)
         if now < start <= now + timedelta(minutes=cfg.brief_minutes)]
 
     aula = Aula(cfg.core)

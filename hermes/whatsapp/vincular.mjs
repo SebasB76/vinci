@@ -5,15 +5,8 @@
 import { randomBytes } from 'node:crypto';
 
 const modules = process.env.BAILEYS_DIR;
-const { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers, proto } =
+const { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } =
   await import(`${modules}/@whiskeysockets/baileys/lib/index.js`);
-// A linked device gets the recent messages a group admin shares with a new member only if it said so when it was
-// linked (vinci_groups.js reads them).
-const encodeProps = proto.DeviceProps.encode.bind(proto.DeviceProps);
-proto.DeviceProps.encode = (props, writer) => {
-  if (props?.historySyncConfig) props.historySyncConfig.supportGroupHistory = true;
-  return encodeProps(props, writer);
-};
 const { default: pino } = await import(`${modules}/pino/pino.js`);
 
 const [session, phone] = process.argv.slice(2);

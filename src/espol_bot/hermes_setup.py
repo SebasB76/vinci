@@ -92,14 +92,6 @@ TEMPLATES = REPO_ROOT / "hermes"
 # tts: Vinci answers with a voice note when the student asks for one (text_to_speech).
 VINCI_TOOLSETS = ["web", "memory", "session_search", "clarify", "skills", "mcp-vinci", "vinci-paginas", "tts"]
 VINCI_BLOCKED = [t for t in BLOCKED_TOOLSETS if t not in VINCI_TOOLSETS]
-# Vinci in any WhatsApp group (groups.py): no memory nor past-chat search, which would carry one group's talk into
-# another; skills yes, so what it learns to do serves every group; delegation runs long work in the background while
-# it keeps answering, and cronjob lets it schedule its own work for a group.
-GROUPS_TOOLSETS = ["web", "clarify", "skills", "mcp-groups", "tts", "delegation", "cronjob"]
-GROUPS_BLOCKED = [t for t in BLOCKED_TOOLSETS if t not in GROUPS_TOOLSETS] + ["memory", "session_search"]
-GROUPS_PLUGIN = "vinci-groups"
-# The coding agent behind «agreguemos esta funcionalidad» (dev.py): run from the CLI only, never on a chat.
-DEV_TOOLSETS = ["terminal", "file", "web", "code_execution", "todo"]
 SUBJECT_TOOLSETS = ["memory", "session_search", "clarify", "skills", "mcp-materia", "vinci-paginas"]
 APPROVALS_DENY = ["*secrets.env*", "*CANVAS_TOKEN*", "*api/v1*"]
 # Hermes tools (besides the MCP ones in herramientas.GUEST_TOOLS) someone in a WhatsApp group other than the
@@ -560,41 +552,6 @@ class Setup:
             self.reconcile_job(name, "vinci-agenda", "* * * * * */30", "vinci-agenda.sh", no_agent=True,
                                deliver="local")
 
-    def groups(self) -> None:
-        """Vinci as one more member of any WhatsApp group (groups.py): one profile, one conversation per group."""
-        from espol_bot import groups
-        profile = self.ensure_profile(groups.PROFILE, "Vinci en cualquier grupo de WhatsApp: un miembro más del grupo.",
-                                      alias=False)
-        managed = self.base_config(GROUPS_TOOLSETS, GROUPS_BLOCKED, "groups",
-                                   ["groups", "--hermes-home", str(profile)], "groups")
-        changed = self.managed_config(profile, managed, plugins=[GROUPS_PLUGIN])
-        values = {**self.values, "PROFILE_HOME": str(profile)}
-        changed |= _write_if_changed(profile / "SOUL.md", _render(TEMPLATES / "groups" / "SOUL.md", values))
-        changed |= _write_if_changed(profile / "skills" / SKILLS_CATEGORY / "groups" / "SKILL.md",
-                                     _render(TEMPLATES / "groups" / "SKILL.md", values))
-        plugin_changed = False
-        for plugin_file in sorted((TEMPLATES / "plugins" / GROUPS_PLUGIN).glob("*.*")):
-            plugin_changed |= _write_if_changed(profile / "plugins" / GROUPS_PLUGIN / plugin_file.name,
-                                                _render(plugin_file, values))
-        if plugin_changed:
-            self._reload_gateway_plugins(profile)
-        self.configured.append((groups.PROFILE, "groups"))
-        print(f"• Vinci en los grupos (perfil «{groups.PROFILE}») {'actualizado' if changed | plugin_changed else 'sin cambios'}")
-
-    def dev(self) -> None:
-        """The captain's coding agent (dev.py): a profile with terminal and files, reached only by `espol-bot dev run`."""
-        from espol_bot import dev
-        profile = self.ensure_profile(dev.PROFILE, "Vinci programando cambios a sí mismo, a pedido del capitán.",
-                                      alias=False)
-        managed = {"model": {"provider": self.cfg.hermes_provider, "default": self.cfg.hermes_model},
-                   "timezone": str(self.cfg.core.tz),
-                   "platform_toolsets": {"cli": DEV_TOOLSETS},
-                   "agent": {"disabled_toolsets": [t for t in BLOCKED_TOOLSETS if t not in DEV_TOOLSETS]},
-                   "approvals": {"deny": APPROVALS_DENY}, "onboarding": {"profile_build": "off"}}
-        changed = self.managed_config(profile, managed)
-        changed |= _write_if_changed(profile / "SOUL.md", _render(TEMPLATES / "dev" / "SOUL.md", self.values))
-        print(f"• El programador de Vinci (perfil «{dev.PROFILE}») {'actualizado' if changed else 'sin cambios'}")
-
     def _whatsapp_bridge(self) -> Path | None:
         """Vinci's launcher next to Hermes' bridge.js (hermes/whatsapp/vinci-bridge.js: bridge.js plus the route for
         URL buttons), which the gateway then starts instead; None when Hermes' bridge is not installed yet."""
@@ -603,7 +560,7 @@ class Setup:
             bridge_dir = whatsapp.bridge_dir()
         except ConfigError:
             return None
-        for name in ("vinci-bridge.js", "url_button.js", "vinci_groups.js"):
+        for name in ("vinci-bridge.js", "url_button.js"):
             _write_if_changed(bridge_dir / name, (TEMPLATES / "whatsapp" / name).read_text(encoding="utf-8"))
         return bridge_dir / "vinci-bridge.js"
 
@@ -638,8 +595,6 @@ class Setup:
         merged = copy.deepcopy(current)
         gateway = _section(merged, "gateway")
         gateway["multiplex_profiles"] = True
-        # One conversation per group in the groups profile, whoever writes (groups.session_key).
-        merged["group_sessions_per_user"] = False
         gateway["message_timestamps"] = {"enabled": True}
         routes = [r for r in gateway.get("profile_routes") or []
                   if not str((r or {}).get("name", "")).startswith(WHATSAPP_ROUTE_PREFIX)]
@@ -697,9 +652,7 @@ class Setup:
                   "GROUP_IDLE": str(int(test.get("whatsapp_grupo_inactivo_segundos") or GROUP_IDLE_SECONDS))}
         # The gateway runs pre_gateway_dispatch with the plugins of the profile the sender is routed to, so the
         # plugin goes in every profile a WhatsApp route reaches, plus the default for anything unrouted.
-        from espol_bot import groups
-        routed = [self.profile_dir(self.cfg.hermes_profile), *(self.profile_dir(amigos.profile_name(f)) for f in friends),
-                  self.profile_dir(groups.PROFILE)]
+        routed = [self.profile_dir(self.cfg.hermes_profile), *(self.profile_dir(amigos.profile_name(f)) for f in friends)]
         for home in [self.root, *routed]:
             if home != self.root:
                 changed |= self._share_whatsapp_ids(home)
@@ -936,9 +889,6 @@ def provision(cfg: BotConfig, *, hermes_bin: str | None = None) -> int:
     from espol_bot import amigos
     for friend in amigos.active(cfg):
         setup.friend(friend)
-    if setup.whatsapp is not None:
-        setup.groups()
-        setup.dev()
     setup.whatsapp_on()
     subjects = materias.load(cfg.core)
     stray = sorted(set(cfg.subject_toolsets_by_code) - {s.code for s in subjects})

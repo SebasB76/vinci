@@ -32,7 +32,6 @@ plugin should show:
   v1:j:<grupo>:ok         «👥 Unirme a <grupo>» under a course group the student asked to join (course_groups.py):
                           joins it in the aula, which takes them out of their group in the same set
   v1:j:<grupo>:no         «Cancelar»: does nothing
-  v1:d:<pr>:ok|no         the captain's poll under a PR his Vinci programmed (dev.py): merges it into main, or closes it
   v1:p:<recordatorio>:1h|1d|ok
                           the poll under a reminder in the captain's WhatsApp chat (avisos.chat_reminders): the same
                           reminder an hour from the vote, or a day after it was due; «✅ Ya está» calls off the snooze
@@ -61,7 +60,7 @@ from espol_bot.telegram import Telegram, TelegramError
 
 log = logging.getLogger(__name__)
 
-PATTERN = re.compile(r"v1:([adghcjkxrnpstu]):(-?\d{1,20}):([A-Za-z0-9]{2,12})")  # feed-only items have negative ids
+PATTERN = re.compile(r"v1:([aghcjkxrnpstu]):(-?\d{1,20}):([A-Za-z0-9]{2,12})")  # feed-only items have negative ids
 OFFER_KEY = "bot_creation_offer"  # the last creation message sent: {"code", "sent_at", "keyboard"}
 # A second «Crear» this soon is a double press: the keyboard button already sent is still the chat's latest.
 OFFER_AGAIN = timedelta(minutes=5)
@@ -85,12 +84,6 @@ def handle(cfg: BotConfig, data: str, now: datetime) -> dict:
         return _team(cfg, kind, arg.upper(), now)
     if kind == "j":
         return _join_group(cfg, ref, arg == "ok")
-    if kind == "d" and not cfg.friend:
-        from espol_bot import dev
-        try:
-            return _answer("Listo", dev.decide(cfg, ref, arg == "ok"))
-        except dev.DevError as exc:
-            return _answer("No se pudo", f"⚠️ {exc}")
     aula = Aula(cfg.core)
     try:
         conn = store.ensure(aula.conn)

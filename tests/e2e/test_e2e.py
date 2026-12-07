@@ -119,10 +119,7 @@ import sys
 import threading
 import time
 import uuid
-import zipfile
-import zlib
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
@@ -449,8 +446,6 @@ def bot_of(req: dict) -> str | None:
         match = re.search(r"Eres \*\*Vinci\*\*, el asistente académico de \*\*([^*]+)\*\*", text)
         if match:  # a friend's own Vinci (amigos.py)
             return f"amigo:{match[1]}"
-        if re.search(r"Eres \*\*Vinci\*\*, un bot de WhatsApp", text):  # Vinci in any group (groups.py)
-            return "groups"
     return None
 
 
@@ -525,54 +520,7 @@ class Script:
             return self.vinci(text, called, results)
         if bot.startswith("amigo:"):
             return self.friend(text, called, results)
-        if bot == "groups":
-            return self.groups(text, called, results)
         return {"content": f"(sin guion para {bot})"}
-
-    def groups(self, text: str, called: list[str], results: list[str]) -> dict:
-        """Vinci as a member of any group: it reads the history it got, proposes its roles, follows a change an admin
-        confirmed, builds a page, sends what is sensitive privately, and in a round answers what nobody did."""
-        g = "mcp__groups__"
-        said = text.split("\nAhora: ")[0]  # the message itself; the group's context follows it (vinci-groups)
-        if "te pasó el historial del grupo" in said:
-            steps = [(f"{g}group_history", {}), (f"{g}group_history", {"query": "tarea"}),
-                     (f"{g}group_update", {"changes": [
-                         {"kind": "brain", "value": "El curso de Matemática: Marta es la profe y organiza; Mateo y "
-                                                    "Sofi preguntan la tarea."},
-                         {"kind": "role_propose", "value": "Avisar tareas y exámenes", "note": "preguntan la tarea"},
-                         {"kind": "role_propose", "value": "Sacar adelante el paseo", "note": "lleva meses sin fecha"}]}),
-                     (f"{g}group_page", {"kind": "config"})]
-            if len(called) < len(steps):
-                return _call(steps[len(called)][0], **steps[len(called)][1])
-            stats, found = _json(results[0]), _json(results[1])
-            return {"content": f"Listo. Esto entendí: son {stats['mensajes_total']} mensajes; preguntaron "
-                               f"{found['encontrados']} veces por la tarea. Puedo encargarme de:\n1. Avisar tareas y "
-                               "exámenes\n2. Sacar adelante el paseo\nProfe Marta, te mandé la página por privado."}
-        if "[Sistema: en la encuesta" in text:
-            return {"content": "Modo yolo activado 🚀 Se apaga con «@Vinci modo normal»." if "aplicado" in text
-                    else "Queda como estaba."}
-        if "modo yolo" in said:
-            if not called:
-                return _call(f"{g}group_update", changes=[{"kind": "mode", "value": "yolo"}])
-            done = _json(results[-1])
-            return {"content": "Le pregunté a la admin con una encuesta." if done.get("propuesta") else "Modo yolo 🚀"}
-        if "arma el calendario" in said:
-            if not called:
-                return _call(f"{g}group_page", kind="page", title="Calendario del curso", sections=[
-                    {"type": "calendar", "title": "Fechas", "items": [{"date": "2026-12-14", "text": "Examen"}]}])
-            return {"content": "Ahí está el calendario."}
-        if "cuánto saqué" in said:
-            if not called:
-                return _call(f"{g}group_dm", person="Mateo", text="Tu nota del taller 3 es 8/10.")
-            return {"content": "Mateo, las notas no van en el grupo: te escribí por privado."}
-        if "qué tengo" in said:
-            if not called:
-                return _call(f"{g}my_groups")
-            mine = _json(results[-1])
-            return {"content": "En tus grupos: " + ", ".join(x["grupo"] for x in mine["grupos"])}
-        if "[Sistema: ronda" in text:
-            return {"content": "Leo, la tarea es el Taller 4." if "qué había de tarea hoy" in text else "[SILENT]"}
-        return {"content": "Aquí estoy 👋"}
 
     def friend(self, text: str, called: list[str], results: list[str]) -> dict:
         """A friend's Vinci on WhatsApp: their week, what an assignment asks for, and slides whose file goes back to
@@ -1440,7 +1388,6 @@ def ready_gateway(w, *, voice: bool = False) -> None:
                     run([w.hermes, "-p", jobs_file.parents[1].name, "cron", "pause", job["id"]], T_VINCI)
 
     patch_profile("vinci")
-    patch_profile("groups")
     pause_crons()
     default_file = home / ".hermes" / "config.yaml"
     default_cfg = yaml.safe_load(default_file.read_text())
@@ -2839,134 +2786,6 @@ def test_academico(tmp_path):
     write_part("test_academico", "El Académico de ESPOL", w.report, started)
 
 
-MEMBER_GROUP = "120363000000000077@g.us"
-MARTA, CAMILA, LEO, MATEO = (f"5939700000{i:02d}@s.whatsapp.net" for i in (1, 2, 3, 4))
-EXPORTED_CHAT = "\n".join([
-    "[1/11/26, 10:00:00] Marta: Buenos días, el lunes es el examen",
-    "[2/11/26, 19:03:00] Mateo: qué había de tarea?",
-    "[3/11/26, 19:10:00] Sofi: qué había de tarea??",
-    "seguro era el taller",
-    "[4/11/26, 07:30:00] Marta: Taller 4, página 82",
-    "[5/11/26, 21:00:00] Camila: ¿y el paseo cuándo?",
-    "[6/11/26, 21:05:00] Mateo: <Multimedia omitido>"])
-
-
-def test_whatsapp_groups(tmp_path):
-    """Vinci as one more member of any WhatsApp group (groups.py, the `groups` profile): whoever adds it gets its
-    greeting with no model; every message of the group lands in its journal, called or not; the exported chat sent
-    there becomes its history and Vinci reads it, says what it understood, proposes its roles and sends the admin the
-    roles page privately; what the admin saves there comes back through the relay and the group hears it; a change a
-    non-admin asks for becomes a poll where only an admin's vote counts, and that vote goes back to the group's
-    conversation; a page Vinci builds goes to the group as a button; a grade goes privately; a member's private chat
-    gathers their groups; and a round answers what nobody answered, from what Vinci heard without being called."""
-    started = time.monotonic()
-    with world(tmp_path) as w:
-        if not w.hermes:
-            pytest.skip("Hermes no está instalado aquí")
-        w.md += ["# Vinci, un miembro más de cualquier grupo\n"]
-        ready_gateway(w)
-        wa, say, fail, run, report, llm = w.wa, w.say, w.fail, w.run, w.report, w.llm
-        wa.admins[MEMBER_GROUP] = {MARTA}
-
-        mark = len(wa.sent)
-        wa.event(MEMBER_GROUP, MARTA, "vinci_added", "[vinci added]")
-        hello = wa.wait_for(lambda b: b.messages_to(MEMBER_GROUP, mark), 60)
-        assert hello and "Soy Vinci, un bot" in hello[0]["message"] and "Exportar chat" in hello[0]["message"], \
-            fail(f"saludo al entrar: {hello}")
-        report.append("Quien agrega a Vinci a un grupo recibe su saludo sin el modelo: se presenta como bot y pide el "
-                      "historial exportado.")
-
-        before = len(llm.requests)
-        say(MEMBER_GROUP, LEO, "qué había de tarea hoy?", "Leo", group=True, expect=0)
-        assert len(llm.requests) == before, "lo que no llama a Vinci no gasta modelo"
-        groups_db = w.data_dir / "groups" / "groups.db"
-
-        exported = w.home / ".hermes" / "cache" / "documents" / f"doc_{uuid.uuid4().hex[:12]}_Chat de WhatsApp con 5to B.zip"
-        exported.parent.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(exported, "w") as zf:
-            zf.writestr("_chat.txt", EXPORTED_CHAT)
-        mark = len(wa.sent)
-        wa.document(MEMBER_GROUP, MARTA, exported, "", name="Marta", group=True)
-        read = wa.wait_for(lambda b: [m for m in b.messages_to(MEMBER_GROUP, mark) if "Esto entendí" in m.get("message", "")], 180)
-        assert read, fail("Vinci debía leer el historial y decir qué entendió")
-        assert "preguntaron 3 veces por la tarea" in read[0]["message"], read
-        page = [m for m in wa.messages_to(MARTA, mark) if m["path"] == "send-url-button"]
-        assert page and "#d=" in page[0]["url"], fail(f"la página de cargos le llega a la admin por privado: {page}")
-        with sqlite3.connect(groups_db) as conn:
-            data = json.loads(conn.execute("SELECT data FROM groups WHERE chat = ?", (MEMBER_GROUP,)).fetchone()[0])
-            sources = dict(conn.execute("SELECT source, COUNT(*) FROM messages WHERE chat = ? GROUP BY source",
-                                        (MEMBER_GROUP,)).fetchall())
-        assert [r["state"] for r in data["roles"]] == ["propuesto", "propuesto"] and data["history"]["messages"] >= 6, data
-        assert sources.get("export") == 6 and sources.get("live", 0) >= 1, sources
-        report.append("El chat exportado que la admin manda al grupo queda como historial (6 mensajes, con las líneas "
-                      "partidas y los adjuntos omitidos); Vinci lo lee, dice cuántas veces preguntaron la tarea, propone "
-                      "2 cargos y la página de cargos le llega por privado a la admin.")
-
-        payload = urlsplit(page[0]["url"]).fragment.removeprefix("d=")
-        snapshot = json.loads(zlib.decompress(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)), -15))
-        assert snapshot["k"] == "config" and snapshot["relay"] == w.relay.base and len(snapshot["roles"]) == 2, snapshot
-        mark = len(wa.sent)
-        requests.post(f"{snapshot['relay']}/m/{snapshot['box']}", timeout=10, json={
-            "kind": "group", "roles": [{"t": "Avisar tareas y exámenes", "on": True},
-                                       {"t": "Sacar adelante el paseo", "on": False}],
-            "add": ["Avisar cumpleaños"], "fix": "Marta no es profe, es la tutora", "mode": "normal",
-            "color": "#FFD84D"}).raise_for_status()
-        saved = wa.wait_for(lambda b: [m for m in b.messages_to(MEMBER_GROUP, mark) if "Desde hoy me encargo" in m["message"]], 30)
-        assert saved and "Avisar cumpleaños" in saved[0]["message"] and "tutora" in saved[0]["message"] \
-            and "paseo" not in saved[0]["message"], fail(f"lo que la admin guardó en la página: {saved}")
-        report.append("Lo que la admin guarda en la página (un cargo apagado, uno nuevo, una corrección, el color) "
-                      "vuelve por el relé y el grupo lo lee.")
-
-        mark = len(wa.sent)
-        say(MEMBER_GROUP, CAMILA, "@vinci modo yolo", "Camila", group=True)
-        poll = wa.wait_for(lambda b: b.polls_to(MEMBER_GROUP, mark), 30)
-        assert poll and "Camila propone" in poll[0]["question"], fail(f"encuesta para la admin: {poll}")
-        mark = len(wa.sent)
-        wa.vote(MEMBER_GROUP, CAMILA, poll[0]["messageId"], poll[0]["options"][0])
-        refused = wa.wait_for(lambda b: b.messages_to(MEMBER_GROUP, mark), 30)
-        assert refused and "solo cuenta el voto de un admin" in refused[0]["message"], fail(f"{refused}")
-        mark = len(wa.sent)
-        wa.vote(MEMBER_GROUP, MARTA, poll[0]["messageId"], poll[0]["options"][0])
-        yolo = wa.wait_for(lambda b: [m for m in b.messages_to(MEMBER_GROUP, mark) if "yolo" in m["message"]], 60)
-        assert yolo and "activado" in yolo[0]["message"], fail(f"el voto de la admin vuelve a la conversación: {yolo}")
-        with sqlite3.connect(groups_db) as conn:
-            assert json.loads(conn.execute("SELECT data FROM groups WHERE chat = ?", (MEMBER_GROUP,)).fetchone()[0])[
-                "mode"] == "yolo"
-        report.append("«@vinci modo yolo» de quien no es admin sale como encuesta: su voto no cuenta y se lo dice; el "
-                      "de la admin lo aplica y Vinci lo anuncia en el grupo.")
-
-        got = say(MEMBER_GROUP, MARTA, "@vinci arma el calendario del curso", "Marta", group=True, expect=2)
-        button = next(m for m in got if m["path"] == "send-url-button")
-        built = urlsplit(button["url"]).fragment.removeprefix("d=")
-        built = json.loads(zlib.decompress(base64.urlsafe_b64decode(built + "=" * (-len(built) % 4)), -15))
-        assert built["k"] == "page" and built["c"] == "#FFD84D" and built["s"][0]["type"] == "calendar", built
-        mark = len(wa.sent)
-        said = text_of(say(MEMBER_GROUP, MATEO, "@vinci cuánto saqué en el taller 3?", "Mateo", group=True))
-        private = wa.messages_to(MATEO, mark)
-        assert "por privado" in said and private and "8/10" in private[0]["message"] and "8/10" not in said, \
-            fail(f"la nota va por privado: {said} / {private}")
-        report.append("Una página que Vinci arma sale en el grupo con el color que eligió la admin; una nota va por "
-                      "privado y el grupo solo lee que se la mandó.")
-
-        mine = text_of(say(LEO, LEO, "qué tengo?", "Leo"))
-        assert "Curso de prueba" in mine, fail(f"su chat privado junta sus grupos: {mine}")
-        report.append("Alguien del grupo sin Vinci propio que le escribe por privado llega al Vinci de los grupos, "
-                      "que junta lo suyo de todos sus grupos.")
-
-        say(MEMBER_GROUP, LEO, "qué había de tarea hoy?", "Leo", group=True, expect=0)
-        mark = len(wa.sent)
-        later = (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat()
-        rounds = json.loads(run([str(VENV_BIN / "espol-bot"), "groups", "rounds", "--json"], later).stdout)
-        assert rounds["rondas"] == [MEMBER_GROUP], rounds
-        answered = wa.wait_for(lambda b: b.messages_to(MEMBER_GROUP, mark), 60)
-        assert answered and "Taller 4" in answered[0]["message"], fail(f"la ronda contesta lo que nadie contestó: {answered}")
-        again = json.loads(run([str(VENV_BIN / "espol-bot"), "groups", "rounds", "--json"], later).stdout)
-        assert again["rondas"] == [], "una ronda por lo nuevo, no otra por lo mismo"
-        report.append("En una ronda, sin que nadie lo llame, Vinci contesta la pregunta que quedó sin respuesta (la oyó "
-                      "aunque no lo mencionaran); la siguiente ronda no repite.")
-    write_part("test_whatsapp_groups", "WhatsApp: Vinci, un miembro más de cualquier grupo", w.report, started)
-
-
 TAWS_KEY = "dGF3cy1lMmUta2V5LWZvci10aGUtdGVzdC1vbmx5ISE"  # 32 bytes, base64url: the test's own TAWS catalog
 TAWS_CARDS = [{"id": f"taws-e2e-{i}", "n": i, "name": f"TAWS {i}", "collection": "taws", "group": "Sticker",
                "rarity": r} for i, r in enumerate(("com", "com", "com", "rare", "rare", "epic", "leg"), 1)]
@@ -3010,9 +2829,8 @@ def test_whatsapp_friend(tmp_path):
         assert "Esta semana:" in text_of(week) and not any("⚙️" in m.get("message", "") for m in week), week
         captain_week = text_of(week)
 
-        # 10b. A group not turned on is one where Vinci is a member (groups.py); the captain turns it on the ESPOL way
-        member = text_of(say(GROUP_WA, captain_jid, "@vinci hola", "Capitán", group=True))
-        assert "Aquí estoy" in member, member
+        # 10b. A group that is off: nothing, not even to the captain; he turns it on
+        say(GROUP_WA, captain_jid, "@vinci hola", "Capitán", group=True, expect=0)
         on = say(GROUP_WA, captain_jid, "@vinci activa este grupo", "Capitán", group=True)
         assert "le contesto a quien me mencione" in text_of(on)
         assert json.loads((data_dir / "amigos" / "whatsapp.json").read_text())["grupos"] == [GROUP_WA]
@@ -3022,8 +2840,7 @@ def test_whatsapp_friend(tmp_path):
         guest_turns = [flatten([m for m in r["messages"] if m.get("role") == "user"][-1].get("content"))
                        for r in llm.requests[calls:] if bot_of(r) == "Vinci"]
         assert guest_turns and "[Alguien, invitado sin su propio Vinci, te escribe" in guest_turns[0], guest_turns
-        report.append("En un grupo sin activar contesta el Vinci de los grupos; con «@vinci activa este grupo» el "
-                      "capitán lo vuelve un grupo de ESPOL, y a "
+        report.append("Un grupo apagado no recibe nada; con «@vinci activa este grupo» el capitán lo enciende, y a "
                       "quien no tiene su Vinci le contesta Vinci como invitado: el modelo sabe que es un invitado y el "
                       "gancho pre_tool_call le niega los datos del capitán")
 
@@ -3992,12 +3809,12 @@ def test_whatsapp_friend(tmp_path):
             "no queda ningún token que Vinci creó en el aula de Angel (el suyo vence con su hora)"
         assert parse_env_file(home / ".hermes" / ".env")["WHATSAPP_ALLOWED_USERS"] == CAPTAIN_WA
         off = say(GROUP_WA, captain_jid, "@vinci desactiva este grupo", "Capitán", group=True)
-        assert "miembro más" in text_of(off)
+        assert "ya no contesto" in text_of(off)
         assert json.loads((data_dir / "amigos" / "whatsapp.json").read_text()) == {"grupos": []}, \
             "apagar el grupo apaga también sus avisos y la confianza"
-        assert "Aquí estoy" in text_of(say(GROUP_WA, captain_jid, "@vinci hola", "Capitán", group=True))
+        say(GROUP_WA, captain_jid, "@vinci hola", "Capitán", group=True, expect=0)
         report.append("«/amigo quitar Angel» borra del aula todos los tokens que creó su cadena, su perfil y su carpeta; "
-                      "«@vinci desactiva este grupo» lo devuelve al Vinci de los grupos")
+                      "«@vinci desactiva este grupo» lo apaga")
 
         # 10k. Open signup ([channels] inscripcion_abierta): a stranger who writes privately gets the token link on
         # their own, the captain hears of it, and no model turn is spent on them

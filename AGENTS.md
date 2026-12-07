@@ -53,13 +53,6 @@ How it works today:
   Terminal output. The Coolify API stays off for the whole instance (TAWS), so Redeploy is still his button.
 - Open signup (`[channels] inscripcion_abierta`): anyone who writes Vinci privately gets the token link and becomes a
   friend once it arrives, up to `cupo_amigos`.
-- Member groups: a WhatsApp group that is not turned on the ESPOL way («activa este grupo») goes to the `groups`
-  Hermes profile (`src/espol_bot/groups.py`, `hermes/groups/`, `hermes/plugins/vinci-groups/`): Vinci as one more
-  member, one session per group, every message journaled in `<data>/groups/groups.db`, cargos, admin-confirmed
-  changes by poll, pages under `docs/grupo/`. A live route per group (specificity above a sender's own) sends it there.
-- `builder` profile (`src/espol_bot/dev.py`): «agreguemos esta funcionalidad» from the captain clones the repo, runs
-  a Hermes coding agent, opens a PR with `GITHUB_TOKEN` and asks the captain by poll to merge; deploy is still his
-  Redeploy click.
 - The semester ends on 2027-01-15 (`semester_end` in `config.toml`).
 
 ## Where to start
@@ -197,7 +190,6 @@ uv run pytest                             # the E2E: 5 tests in parallel (fake C
 .venv/bin/espol-bot calendario-espol      # read ESPOL's official calendar page now; list the next 60 days
 systemctl --user status vinci-panel      # the admin panel on 127.0.0.1:8787 (`tailscale serve status`)
 .venv/bin/espol-bot --help                # every subcommand; most are called by the plugins
-.venv/bin/espol-bot groups rounds --json  # the hourly pass over member groups (the agenda runs it); also context, import
 .venv/bin/vinci-check smoke               # status, /estado, both pages (and /start to each subject bot with Telegram)
 .venv/bin/vinci-check say "<text>"        # a message to Vinci in the captain's WhatsApp chat, and its reply
 .venv/bin/vinci-check --help              # chat, press, whatsapp, page… (see the control-vinci skill)

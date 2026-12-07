@@ -303,7 +303,7 @@ DRAFT_PROPERTIES = {
 # A friend's own Vinci (amigos.py): Vinci's tools over the friend's aula, its list and its grading schemes (their cards
 # are WhatsApp polls). No subject bots, notebooks or schedule: those are the captain's team.
 FRIEND_TOOLS = frozenset({
-    "semana", "my_groups", "tareas", "ver_tarea", "send_quiz", "prepare_submission", "draft_submission", "join_group", "marcar_entregada", "marcar_hecho",
+    "semana", "tareas", "ver_tarea", "send_quiz", "prepare_submission", "draft_submission", "join_group", "marcar_entregada", "marcar_hecho",
     "add_todo", "chat_reminder", "propose_grading_scheme", "record_grade", "anuncios", "notas", "people", "inbox", "calendar", "discussions", "grade_status", "archivos", "modulos", "buscar_material",
     "leer_archivo", "find_past_exams", "open_past_exam", "libro_principal", "crear_diapositivas", "crear_resumen", "academic_record", "chat_note",
     "set_assignment_delivery", "study_activity", "show_page", "plan_carrera", "guardar_malla", "calendario_espol", "send_study_page"})
@@ -1968,36 +1968,11 @@ def _send_page(ctx: Ctx, args: dict) -> dict:
 
 def vinci_tools(ctx: Ctx) -> list[Tool]:
     tools = _vinci_tools(ctx)
-    if not ctx.cfg.telegram:  # their private chat gathers what is theirs in the groups where Vinci is a member
-        from espol_bot import groups, relay
-        tools.append(groups.mine_tool(ctx.cfg, lambda: [relay.owner(ctx.cfg)], ctx.now))
-    if not ctx.cfg.telegram and not ctx.cfg.friend:
-        tools.append(_program_feature_tool(ctx))
     if ctx.cfg.telegram or ctx.cfg.friend:
         return tools
     work = _noting_stale(ctx, _subject_work_tools(ctx))
     names = {t.name for t in work}
     return [t for t in tools if t.name not in TEAM_TOOLS and t.name not in names] + work
-
-
-PROGRAM_FEATURE = ("Solo para el capitán, en su chat privado: cuando te pide una funcionalidad nueva de Vinci («agreguemos "
-                   "que…», «quiero que Vinci haga…»), la programas tú. Empieza en segundo plano: clona el repo, la "
-                   "programa, abre el PR, espera sus pruebas y le manda el PR con una encuesta para mergearlo. No la "
-                   "uses para preguntas ni para cosas que ya sabes hacer.")
-
-
-def _program_feature_tool(ctx: Ctx) -> Tool:
-    def program_feature(args):
-        from espol_bot import dev
-        if _channel(ctx).get("tipo") == "group":
-            raise ToolError("Eso se pide en el chat privado del capitán, no en un grupo.")
-        try:
-            return dev.start(ctx.cfg, str(args.get("request") or ""), ctx.now())
-        except dev.DevError as exc:
-            raise ToolError(str(exc)) from None
-    return Tool("program_feature", PROGRAM_FEATURE, program_feature,
-                {"request": {"type": "string", "description": "Lo que pidió, con sus palabras y el detalle que dio."}},
-                ["request"], read_only=False)
 
 
 def _vinci_tools(ctx: Ctx) -> list[Tool]:

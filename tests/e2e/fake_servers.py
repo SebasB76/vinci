@@ -252,7 +252,6 @@ class FakeWhatsApp(_Server):
         self.failing: set[str] = set()  # POST paths that answer 503 (a bridge that lost WhatsApp) until removed
         self.missing: set[str] = set()  # POST paths that answer 404 (a route this bridge does not have)
         self.members: dict[str, set[str]] = {}  # group → whoever wrote there, as /chat/<id> lists its participants
-        self.admins: dict[str, set[str]] = {}  # group → its WhatsApp admins, as /vinci/group/<id> flags them
         self.lock = threading.Lock()
         self._ids = itertools.count(1)
 
@@ -324,19 +323,9 @@ class FakeWhatsApp(_Server):
                                "chatName": "Grupo" if group else name, "isGroup": group,
                                "body": caption, "hasMedia": True, "mediaType": "document",
                                "mime": mimetypes.guess_type(path.name)[0] or "application/octet-stream",
-                               "fileName": path.name.split("_", 2)[-1],
                                "nativeType": "documentMessage", "mediaUrls": [str(path)], "mentionedIds": [],
                                "botIds": [self.BOT], "timestamp": int(time.time()), "fromMe": False})
         return message_id
-
-    def event(self, chat: str, sender: str, kind: str, body: str) -> None:
-        """What hermes/whatsapp/vinci_groups.js puts on the bridge's queue: Vinci added to a group (vinci_added),
-        removed (vinci_removed), or the recent messages WhatsApp shared with it (vinci_history, its file in `body`)."""
-        with self.lock:
-            self.inbox.append({"messageId": f"vinci:{kind}:{next(self._ids)}", "chatId": chat, "senderId": sender,
-                               "senderName": "", "chatName": chat.split("@")[0], "isGroup": True, "body": body,
-                               "hasMedia": False, "mediaType": kind, "mediaUrls": [], "mentionedIds": [], "botIds": [],
-                               "timestamp": int(time.time()), "fromMe": False})
 
     def vote(self, chat: str, sender: str, poll_id: str, option: str) -> None:
         """A vote on one of Vinci's polls, in private or in a group, as bridge.js reports it: the chosen option's text,
@@ -391,13 +380,6 @@ class _WhatsAppHandler(_Quiet):
                 batch, bridge.inbox = bridge.inbox, []
                 bridge.served.append(time.time())
             return self._json(200, batch)
-        if path.startswith("/vinci/group/"):
-            chat = unquote(path[len("/vinci/group/"):])
-            with bridge.lock:
-                admins = bridge.admins.get(chat, set())
-                inside = sorted(bridge.members.get(chat, set()) | admins)
-            return self._json(200, {"subject": "Curso de prueba", "participants": [
-                {"id": p, "phone": p, "lid": "", "admin": p in admins} for p in inside]})
         if path.startswith("/chat/"):
             chat = unquote(path[len("/chat/"):])
             with bridge.lock:

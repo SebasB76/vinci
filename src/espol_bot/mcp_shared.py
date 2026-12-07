@@ -69,7 +69,7 @@ def serve(host: str, port: int) -> int:
     root = hermes_root()
     base_env = {k: v for k, v in os.environ.items() if k in SAFE_ENV or k.startswith("XDG_")}
     parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument("bot", choices=["vinci", "materia", "amigo", "groups"])
+    parser.add_argument("bot", choices=["vinci", "materia", "amigo"])
     parser.add_argument("--curso", default=None)
     parser.add_argument("--hermes-home", default=None)
 

@@ -33,7 +33,7 @@ from aula_core.store import file_lock
 from espol_bot.config import BotConfig
 
 REGISTRY = "rele.json"
-KINDS = ("token", "mark", "academico", "group")
+KINDS = ("token", "mark", "academico")
 PORTAL = "academico"
 DASHBOARD_TTL = timedelta(hours=12)
 TIMEOUT = (5, 20)
@@ -226,12 +226,6 @@ def fetch(cfg: BotConfig, now: datetime) -> list[dict]:
         handled.append(str(message.get("id")))
         body = message.get("data") if isinstance(message.get("data"), dict) else {}
         if box is None or body.get("kind") != box["kind"]:
-            continue
-        if box["kind"] == "group":  # a group's config page (groups.py): applied for the admin it was sent to
-            from espol_bot import groups
-            answer = groups.apply_page(cfg, box, body, now)
-            if answer:
-                answers.append({**answer, "profiles_changed": False, "button": None, "image": None})
             continue
         if box["kind"] == "token":
             sealed = SEALED_RE.fullmatch(str(body.get("sealed") or ""))

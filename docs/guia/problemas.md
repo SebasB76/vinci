@@ -22,6 +22,11 @@
   viejo y quieto lo abre cuando alguien vuelva a escribir. Un foro que pide publicar antes de ver las respuestas
   sale como «no has participado» hasta que publiques.
 - **Revisiones entre pares:** Vinci las busca solo mientras alguna tarea del aula las pide.
+- **Vinci como miembro de un grupo:** WhatsApp no le pasa a un miembro nuevo los mensajes de antes. Vinci los lee del
+  chat exportado que le mandan, o de los mensajes recientes que quien lo agrega comparte al agregarlo (eso necesita
+  que el WhatsApp de Vinci se haya vinculado con `espol-bot whatsapp-vincular` desde esta versión). Las páginas de
+  configuración guardan por el relé: sin relé, los cambios se hacen por chat. Los admins que Vinci reconoce son los
+  de WhatsApp y quien lo agregó; si el puente no puede leer el grupo, nadie queda fuera de decidir.
 
 - **Crear muchos bots seguidos:** Telegram puede pedirte esperar antes de crear otro. Vinci no se entera: vuelve
   a pulsar «➕ Crear» cuando pase ese tiempo. La tarjeta de «arma mi equipo» muestra hasta 8 botones «Crear» a la

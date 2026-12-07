@@ -15,6 +15,7 @@ Todo se guarda en tu PC, en `~/.local/share/espol-academic-bot/`:
 | `cuadernos/<CÓDIGO>/` | El cuaderno de cada materia (`cuaderno.db`, con sus quiz y tus respuestas; en un quiz de grupo, el voto de cada persona con su id de WhatsApp) y sus adjuntos |
 | `entregas/<CÓDIGO>/` | Lo que Vinci le pasó a un bot y todavía no llegó a su cuaderno |
 | `submissions/<CÓDIGO>/` | Los PDF que un bot de materia armó con tus fotos para entregar |
+| `groups/groups.db` | Lo de cada grupo donde Vinci es miembro: todos sus mensajes (los que oye y el chat exportado que le mandan, con nombre e id de WhatsApp de quien escribe), sus cargos, metas, correcciones y encuestas. Cada grupo solo ve lo suyo; lo que Vinci aprende a hacer sí sirve en todos |
 | `bot.log` | Registro del sondeo, la agenda y los botones |
 | `quality.jsonl` | Lo que marcaste con `/mal` (tu último mensaje, la respuesta de Vinci y tu nota) y cada cita que Vinci corrigió antes de mandarla |
 
@@ -43,6 +44,9 @@ Hermes guarda las conversaciones y la memoria de cada bot en su perfil: `~/.herm
   el cuaderno guarda una copia.
 - **Solo tú.** Cada bot acepta mensajes solo de tu ID de Telegram. A cualquier otra persona no le contesta nada (ni
   un código de emparejamiento), y los botones también revisan que seas tú. Una instalación es para un estudiante.
+- **Vinci miembro de un grupo no ve el aula de nadie.** El perfil de los grupos no tiene las herramientas del aula
+  ni la memoria de ningún Vinci. Lee y guarda todo lo que se escribe en ese grupo, para eso lo agregaron; lo de una
+  persona (una nota) se lo manda por privado. Sacarlo del grupo deja de guardar mensajes nuevos.
 - **En WhatsApp, cada uno con lo suyo.** Hermes manda cada mensaje al Vinci de quien lo escribe: el tuyo o el de
   un amigo que agregaste. Un amigo nunca llega a tu Vinci, y si alguien llegara al Vinci de otro, el plugin le
   niega las herramientas con datos del dueño (su aula, sus notas, sus listas). Ningún Vinci busca en los chats de

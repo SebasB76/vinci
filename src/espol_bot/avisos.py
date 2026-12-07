@@ -304,10 +304,9 @@ def send_events(cfg: BotConfig, conn, events: list[dict], now: datetime) -> None
         conn.commit()
 
 
-def chat_reminders(cfg: BotConfig, now: datetime, groups: list[str] | None = None) -> None:
-    """The due reminders of this Vinci's chats (the captain's, or a friend's with their `cfg`). `groups`: the groups
-    turned on, from the captain's install; a friend's folder has no list of its own."""
-    groups = amigos.groups(cfg) if groups is None else groups
+def chat_reminders(cfg: BotConfig, now: datetime) -> None:
+    """The due reminders of this Vinci's chats (the captain's, or a friend's with their `cfg`), in any chat: a group
+    turned off the ESPOL way is one where Vinci is a member (groups.py), and its reminders still go out."""
     aula = Aula(cfg.core)
     try:
         conn = store.ensure(aula.conn)
@@ -325,8 +324,6 @@ def chat_reminders(cfg: BotConfig, now: datetime, groups: list[str] | None = Non
             chat = r["chat"].removeprefix("whatsapp:")
             if now - timefmt.parse(r["remind_at"]) > LATE:
                 log.warning("avisos: recordatorio #%d de %s no salió a tiempo; lo descarto", r["id"], r["remind_at"])
-            elif chat.endswith("@g.us") and chat not in groups:
-                log.info("avisos: recordatorio #%d de un grupo apagado; no sale", r["id"])
             elif not _remind(cfg, chat, r):
                 conn.execute("UPDATE group_reminders SET claimed_at = NULL WHERE id = ?", (r["id"],))
                 conn.commit()

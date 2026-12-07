@@ -140,11 +140,46 @@ solo (24 h y 3 h antes, si aún no la entregas) y nunca te promete un aviso para
   «mándame un audio», «respóndeme por voz» o «léemelo», por escrito o por nota de voz. Te llega una nota de voz y
   el texto, con sus enlaces. Habla con una voz ecuatoriana de Microsoft (Edge TTS, gratis).
 
-**Grupos.** Agrega el número de Vinci a un grupo y escribe ahí «@vinci activa este grupo». Desde entonces Vinci
+**Vinci como un miembro más del grupo.** Cualquiera puede agregar el número de Vinci a cualquier grupo, sin
+activar nada: Vinci se presenta como bot y trabaja para ese grupo, con o sin aula.
+
+- *Lee la historia.* Al entrar pide el chat exportado (info del grupo → Exportar chat → Sin archivos, y lo mandan al
+  grupo). Si quien lo agrega comparte los mensajes recientes al agregarlo, también los lee. Con eso dice qué
+  entendió, de qué va el grupo y qué se pregunta más, y llega con algo hecho.
+- *Propone cargos.* Lo que puede hacer por el grupo (avisar tareas, sacar adelante el paseo, llevar las cuentas) sale
+  como cargos propuestos. A cada admin le llega por privado «⚙️ Configurar Vinci», una página dentro de WhatsApp para
+  prender o apagar cargos, agregar uno, corregirle algo, prender el modo yolo y elegir el color de sus páginas.
+  También se corrige por chat: «@vinci Marta no es profe, es la tutora».
+- *Pregunta antes.* Por defecto propone y espera el sí. «@vinci modo yolo» lo deja actuar sin preguntar.
+- *Los admins deciden.* Cualquiera propone un cambio («@vinci agrega el cargo de llevar las cuentas»): sale una
+  encuesta «¿Aplico esto?» y solo cuenta el voto de un admin del grupo (los admins de WhatsApp y quien agregó a
+  Vinci). Si vota alguien más, Vinci le avisa que su voto no cuenta.
+- *Metas, no solo tareas.* «@vinci la meta es sacar 9 en el proyecto» queda en el grupo y Vinci empuja hacia ella.
+- *Lo privado va por privado.* Una nota o algo de una sola persona le llega a su chat; el grupo solo lee que se lo
+  mandó.
+- *Páginas.* Un calendario, un quiz, una lista o una tabla salen como un botón que abre una página dentro de
+  WhatsApp, con el color del grupo.
+- *Oye todo, habla poco.* Contesta a quien lo menciona; el resto lo lee. Cada hora, si quedó una pregunta sin
+  respuesta que sabe contestar, la contesta; si no, calla.
+- *Tu chat junta tus grupos.* Por privado, «qué tengo?» junta lo de todos tus grupos con Vinci.
+- *Entre grupos.* «@vinci avísale al grupo del paseo que movimos la reunión» lo pasa a otro grupo donde estés tú
+  también.
+- *Aprende.* Si le piden algo que todavía no sabe hacer, lo arma por detrás y sigue contestando; lo que aprende le
+  sirve en todos los grupos. Lo que sabe de cada persona queda en su grupo.
+
+Un grupo que activas con «@vinci activa este grupo» vuelve al modo del aula de abajo; «@vinci desactiva este grupo»
+lo devuelve a miembro.
+
+**Que Vinci se programe (solo tú).** En tu chat privado, «agreguemos esta funcionalidad: …» le pide a Vinci que la
+programe: clona el repo, la escribe con sus pruebas, abre un PR y espera los checks. Te llega «🔎 Ver el PR» y la
+encuesta «¿Lo subo a main?»: «🚀 Mergear» lo mergea y falta tu clic en Redeploy de Coolify; «🗑️ Descartar» cierra el
+PR. Necesita `GITHUB_TOKEN` en `secrets.env` ([instalación](instalacion.md)); el token nunca le llega al modelo.
+
+**Grupos con el aula.** Agrega el número de Vinci a un grupo y escribe ahí «@vinci activa este grupo». Desde entonces Vinci
 contesta a quien lo menciona («@vinci …» o «vinci, …»); el resto de la conversación no le llega. Una nota de voz
 no puede mencionar a nadie: Vinci contesta la tuya o la de un amigo con su Vinci si dice «Vinci» o responde a un
-mensaje suyo. Las notas de voz de quien no tiene su Vinci ni se transcriben. «@vinci desactiva este grupo» lo
-apaga del todo: deja de contestar y también de mandar avisos, y deja de ser de confianza. Solo tú puedes encender o
+mensaje suyo. Las notas de voz de quien no tiene su Vinci ni se transcriben. «@vinci desactiva este grupo» apaga el
+aula ahí: deja de leer el aula de nadie y de mandar avisos, deja de ser de confianza y sigue como miembro. Solo tú puedes encender o
 apagar un grupo, y la frase va sola en el mensaje: «¿cómo se activa este grupo?» o «manda los avisos de ayer» no
 cambian nada.
 

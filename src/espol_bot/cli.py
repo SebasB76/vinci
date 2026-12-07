@@ -166,6 +166,11 @@ def mcp_tools(cfg, which: str, code: str | None, hermes_home: str | None):
     from espol_bot import herramientas
     from espol_bot.mcp_server import Server
     ctx = herramientas.Ctx(cfg, Path(hermes_home) if hermes_home else None, code.upper() if code else None)
+    if which == "groups":
+        from espol_bot import groups
+        gctx = groups.Ctx(cfg)
+        return Server("groups", "1.0", groups.tools(gctx), "Vinci como miembro de un grupo de WhatsApp: el historial "
+                      "del grupo, lo que entendió, sus cargos, encuestas, páginas y mensajes privados.", gctx.set_channel)
     if which == "amigo":
         server = Server("vinci", "1.0", herramientas.friend_tools(ctx),
                         "Herramientas del Vinci de un amigo: su aula virtual (solo lectura), material, exámenes "
@@ -180,6 +185,36 @@ def mcp_tools(cfg, which: str, code: str | None, hermes_home: str | None):
         server = Server("materia", "1.0", herramientas.subject_tools(ctx),
                         f"Herramientas del bot de {code.upper()}: solo esa materia y su cuaderno.", ctx.set_channel)
     return server
+
+
+def _groups(cfg, args) -> dict:
+    from espol_bot import groups
+    now = now_utc()
+    first = args.args[0] if args.args else ""
+    try:
+        if args.accion == "added":
+            return groups.added(cfg, first, [args.by], now)
+        if args.accion == "removed":
+            groups.removed(cfg, first, now)
+            return {}
+        if args.accion == "import":
+            path = Path(args.args[1])
+            result = (groups.import_bundle if path.suffix == ".json" else groups.import_export)(cfg, first, path)
+            return {"turno": groups.history_turn(result, args.by, cfg.core.tz)}
+        if args.accion == "vote":
+            vote = json.loads(sys.stdin.read() or "{}")
+            return groups.vote(cfg, first, str(vote.get("encuesta") or ""), str(vote.get("opcion") or ""),
+                               [str(n) for n in vote.get("numeros") or []], now)
+        if args.accion == "member":
+            with groups.connect(cfg) as conn:
+                return {"member": bool(groups.groups_of(conn, args.args))}
+        if args.accion == "context":
+            return {"contexto": groups.context(cfg, args.chat, [s for s in args.sender.split(",") if s], args.name, now)}
+        if args.accion == "rounds":
+            return {"rondas": groups.rounds(cfg, now)}
+        return {"nuevos": groups.ingest(cfg)}
+    except groups.GroupError as exc:
+        return {"respuesta": f"⚠️ {exc}"}
 
 
 def _mcp(cfg, which: str, code: str | None, hermes_home: str | None) -> int:
@@ -234,7 +269,8 @@ def _friend_outcome(cfg, args):
                  + ("todavía no tiene su Vinci, que me escriba por privado y le mando cómo conectar su aula."
                     if cfg.open_signup else "todavía no tiene su Vinci, que te pida que lo agregues.")
                  if changed else "Ya estaba activo aquí.")
-                if on else ("Listo: ya no contesto ni mando avisos en este grupo." if changed else "No estaba activo aquí."))
+                if on else ("Listo: ya no leo el aula de nadie ni mando avisos del aula en este grupo. Sigo aquí como un miembro más del "
+                                 "grupo." if changed else "No estaba activo aquí."))
         outcome = amigos.Outcome(text)
     elif args.accion == "agregar":
         # «099 123 4567 Angel»: people type the number with spaces
@@ -440,7 +476,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--curso", default=None, help="código de la materia, ej. ESTG1034")
     p = sub.add_parser("mcp", help="servidor MCP con las herramientas de Vinci, de un bot de materia o del Vinci "
                                    "de un amigo")
-    p.add_argument("bot", choices=["vinci", "materia", "amigo"])
+    p.add_argument("bot", choices=["vinci", "materia", "amigo", "groups"])
     p.add_argument("--curso", default=None, help="código de la materia (para «materia»)")
     p.add_argument("--hermes-home", default=None, help="carpeta del perfil de Hermes del bot")
     p = sub.add_parser("mcp-http", help="un solo servidor MCP para todos los perfiles, por HTTP (lo usa el "
@@ -506,6 +542,19 @@ def main(argv: list[str] | None = None) -> int:
                                       "cambio", "canje", "ranking", "taws", "mal"])
     p.add_argument("numero", help="quién lo escribió (593…)")
     p.add_argument("--json", action="store_true", help="responder en JSON (para el plugin)")
+    p = sub.add_parser("groups", help="Vinci como miembro de cualquier grupo de WhatsApp (lo usan los plugins "
+                                      "vinci-whatsapp y vinci-groups)")
+    p.add_argument("accion", choices=["added", "removed", "import", "vote", "member", "context", "rounds", "ingest"])
+    p.add_argument("args", nargs="*", help="added/removed/vote: el grupo; import: el grupo y el archivo; member: los ids "
+                                           "de quien escribe")
+    p.add_argument("--by", default="", help="quién lo hizo (added: su id; import: su nombre)")
+    p.add_argument("--chat", default="")
+    p.add_argument("--sender", default="", help="context: los ids de quien escribe, separados por coma")
+    p.add_argument("--name", default="")
+    p.add_argument("--json", action="store_true", help="responder en JSON (para el plugin)")
+    p = sub.add_parser("dev", help="programar una funcionalidad que pidió el capitán (lo inicia program_feature)")
+    p.add_argument("accion", choices=["run"])
+    p.add_argument("job", help="el archivo del pedido")
     p = sub.add_parser("whatsapp-rele", help="lo que el formulario del token y el dashboard mandaron por el relé de "
                                              "Vinci (lo usa el plugin vinci-whatsapp)")
     p.add_argument("--json", action="store_true", help="responder en JSON (para el plugin)")
@@ -603,6 +652,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd in ("amigo", "whatsapp-grupo", "whatsapp-comando"):
             _logging(cfg)
             return _friends(cfg, args)
+        if args.cmd == "dev":
+            from espol_bot import dev
+            _logging(cfg)
+            return dev.run(cfg, Path(args.job))
+        if args.cmd == "groups":
+            _logging(cfg)
+            print(json.dumps(_groups(cfg, args), ensure_ascii=False))
+            return 0
         _logging(cfg)
         if args.cmd == "ocr":
             from aula_core import Aula

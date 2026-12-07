@@ -11,6 +11,12 @@ friend's and in the default one; it acts only on WhatsApp.
   run `espol-bot whatsapp-comando` (in a group, /estado, /token, /entregas, /marca and /canje answer in the sender's
   private chat, and the group reads «Te lo mandé por privado»); «/quiz derivadas» becomes a request for a quiz, which Vinci sends as polls (send_quiz). Hermes' own
   (/new, /usage, /stop, /help) go on to Hermes.
+- Any group not turned on the ESPOL way below is one where Vinci is a member of the group (src/espol_bot/groups.py,
+  the `groups` profile): every message is written to that group's journal before Hermes filters it (_wire_members),
+  whoever adds Vinci gets its greeting, an exported chat sent there (or the recent messages WhatsApp shares with a new
+  member) becomes its history, and what calls Vinci goes to the groups profile, one conversation per group, whoever
+  writes. A vote on one of its polls there goes to `espol-bot groups vote`. Someone in one of those groups who writes
+  Vinci privately, with no Vinci of their own, also reaches the groups profile: their chat gathers their groups.
 - A group: only a mention of Vinci gets here (Hermes' require_mention). The captain's «@vinci activa este grupo» /
   «desactiva este grupo» turns it on or off (`espol-bot whatsapp-grupo`); «activa los avisos» / «desactiva los
   avisos» do the same for the class reminders and the aula's news there (avisos.py); «este grupo es de confianza»
@@ -88,6 +94,12 @@ BRIDGE = "{{BRIDGE}}"
 SESSION = "{{SESSION}}"  # the bridge's login: its creds.json says which ids are Vinci's own
 NAMES = os.path.join(os.path.dirname(GROUPS), "whatsapp-nombres.json")
 QUIZ_CLOSES = os.path.join(os.path.dirname(GROUPS), "quiz-cierres.json")
+MEMBER_INBOX = os.path.join(os.path.dirname(os.path.dirname(GROUPS)), "groups", "inbox.jsonl")  # groups.inbox_path
+MEMBER_PROFILE = "groups"  # groups.PROFILE
+MEMBER_HEADER = "[{name} te escribe en el grupo]"
+EXPORT_RE = re.compile(r"(?i)(whatsapp|chat|_chat).*\.(zip|txt)$")  # groups.EXPORT_NAME
+PLACEHOLDER_RE = re.compile(r"^\[(\w+) received\]$")
+ADDED_WAIT = 8  # seconds: a history shared on adding Vinci comes right after, and then the greeting is its reading
 FRIEND_PROFILE_PREFIX = "amigo-"  # amigos.PROFILE_PREFIX
 GROUP_IDLE = int("{{GROUP_IDLE}}")  # seconds; the E2E test shortens it
 PRIVATE_IDLE = 4 * 3600
@@ -141,8 +153,13 @@ _HEARD = {}  # the last audio heard: a group's audio file is heard to place it, 
 _TASKS = set()  # asyncio keeps only a weak reference to a task
 _VOTES = asyncio.Lock()
 _GATEWAY = []  # the gateway, as the hook last saw it
-_LIVE_ROUTES = {}  # sender → a route to their own Vinci that the boot routes missed (_own_vinci)
 LIVE_ROUTE = "vinci-whatsapp-en-vivo-"
+
+
+def _live(gateway):
+    """The routes the boot routes missed: a sender to their own Vinci (_own_vinci), a member group or a stranger to
+    the groups profile. On the gateway, not here: each profile's copy of this plugin sets the routes for all."""
+    return gateway.__dict__.setdefault("vinci_live_routes", {})
 
 
 def register(ctx):
@@ -182,9 +199,11 @@ async def _dispatch(event=None, gateway=None, session_store=None, **_):
                 key = _session_key(gateway, source)
                 await _fresh_start(gateway, session_store, event, key, GROUP_IDLE if group else PRIVATE_IDLE)
             if group and not _strip_mention(named).startswith("/"):
-                _own_quote(event, session_store, key)
+                if not _member_group(str(getattr(source, "chat_id", ""))):  # one Vinci there: every quote is its own
+                    _own_quote(event, session_store, key)
                 name = names.get(_bare(getattr(source, "user_id", None))) or getattr(source, "user_name", "") or "Alguien"
-                header = {"activo": GROUP_HEADER, "pendiente": PENDING_HEADER}.get(_vinci_state(source), GUEST_HEADER)
+                header = MEMBER_HEADER if _member_group(str(getattr(source, "chat_id", ""))) else \
+                    {"activo": GROUP_HEADER, "pendiente": PENDING_HEADER}.get(_vinci_state(source), GUEST_HEADER)
                 named = f"{header.format(name=name)}\n{named}"
             if named != original:
                 return {"action": "rewrite", "text": named}
@@ -195,6 +214,7 @@ async def _dispatch(event=None, gateway=None, session_store=None, **_):
 
 
 def _wire(native, adapter):
+    _wire_members(adapter)
     _wire_votes(native, adapter)
     _wire_burst(adapter)
     _quiet(adapter)
@@ -263,6 +283,60 @@ def _wire_burst(adapter):
 
     adapter._text_batch_delay_for = delay_for
     adapter._vinci_burst = True
+
+
+def _member_group(chat):
+    """A group where Vinci is one more member: any group not turned on the ESPOL way («activa este grupo»)."""
+    return chat.endswith("@g.us") and chat not in _read(GROUPS, "grupos")
+
+
+def _journal(record):
+    try:
+        os.makedirs(os.path.dirname(MEMBER_INBOX), exist_ok=True)
+        with open(MEMBER_INBOX, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except OSError as exc:
+        logger.warning("no pude anotar un mensaje del grupo: %s", exc)
+
+
+def _wire_members(adapter):
+    """In a member group Vinci hears everything: each message goes to the group's journal here, before Hermes keeps
+    only what mentions Vinci. Votes on its polls, an exported chat and the bridge's own group events (vinci_groups.js)
+    go on to the hook whatever they say. What Vinci itself says there goes to the journal too."""
+    if getattr(adapter, "_vinci_members", False):
+        return
+    should, send = adapter._should_process_message, adapter.send
+
+    def should_process(data):
+        chat = str(data.get("chatId") or "")
+        gateway = getattr(adapter, "gateway_runner", None)
+        if data.get("isGroup") and not _member_group(chat) and gateway is not None \
+                and f"grupo|{chat}" in _live(gateway):
+            _set_routes(gateway, gateway.config.profile_routes)  # turned on the ESPOL way: its member route goes
+        if data.get("isGroup") and _member_group(chat):
+            _member_route(gateway, chat)
+            kind = str(data.get("mediaType") or "")
+            if kind.startswith("vinci_") or kind == "poll_update":
+                return True
+            body = str(data.get("body") or "")
+            placeholder = PLACEHOLDER_RE.match(body.strip())
+            _journal({"at": datetime.fromtimestamp(int(data.get("timestamp") or time.time()), timezone.utc).isoformat(),
+                      "chat": chat, "sender": data.get("senderId") or "", "name": data.get("senderName") or "",
+                      "text": f"[{placeholder[1]}]" if placeholder else body, "kind": kind or "text",
+                      "id": str(data.get("messageId") or "")})
+            if kind == "document" and EXPORT_RE.search(str(data.get("fileName") or "")):
+                return True
+        return should(data)
+
+    async def send_and_note(chat_id, content, reply_to=None, metadata=None, **kwargs):
+        result = await send(chat_id, content, reply_to=reply_to, metadata=metadata, **kwargs)
+        if isinstance(content, str) and content.strip() and _member_group(str(chat_id)):
+            _journal({"at": datetime.now(timezone.utc).isoformat(), "chat": str(chat_id), "sender": "vinci",
+                      "name": "Vinci", "text": content, "source": "vinci"})
+        return result
+
+    adapter._should_process_message, adapter.send = should_process, send_and_note
+    adapter._vinci_members = True
 
 
 def _quiet(adapter):
@@ -350,6 +424,10 @@ async def _sort(event, source, gateway):
         poll = getattr(event, "reply_to_message_id", None)
         if chat.endswith("@g.us"):
             voter = _voter(event)
+            if poll and voter and _member_group(chat):
+                vote = json.dumps({"encuesta": poll, "opcion": text, "numeros": sorted(_aliases(voter))})
+                await _answer(chat, await _run("groups", "vote", chat, stdin=vote), None, gateway)
+                return _skip("voto en una encuesta de un grupo")
             if poll and voter and chat in _read(GROUPS, "grupos"):
                 vote = json.dumps({"encuesta": poll, "opcion": text, "numeros": sorted(_aliases(voter)),
                                    "votante": voter})
@@ -360,7 +438,7 @@ async def _sort(event, source, gateway):
             await _answer(chat, await _run("whatsapp-comando", "voto", who, stdin=vote), None, gateway)
         return _skip("voto en una encuesta")
 
-    if friend and friend.get("estado") == "activo" and not captain:
+    if friend and friend.get("estado") == "activo" and not captain and not _member_group(chat):
         await _own_vinci(source, friend, gateway)
 
     if chat.endswith("@g.us"):
@@ -378,8 +456,8 @@ async def _sort(event, source, gateway):
             action = "desactivar" if OFF_RE.fullmatch(plain) else "activar"
             await _answer(chat, await _run("whatsapp-grupo", action, chat), reply_to, gateway)
             return _skip(f"grupo {action}")
-        if chat not in _read(GROUPS, "grupos"):
-            return _skip("grupo apagado")
+        if _member_group(chat):
+            return await _member(event, source, gateway, text)
         kind, audio = _audio(event)
         if kind:
             if not (captain or (friend and friend.get("estado") == "activo")):
@@ -421,6 +499,9 @@ async def _sort(event, source, gateway):
         await _answer(chat, result, reply_to, gateway)
         return _skip("comando del capitán")
 
+    if friend is None and (await _run("groups", "member", *sorted(senders))).get("member"):
+        await _to_groups(source, gateway)
+        return None
     if friend is None:  # [channels] inscripcion_abierta: they get the token link (amigos.signup), no model turn
         number = _phone(source)
         if number:
@@ -447,6 +528,106 @@ async def _sort(event, source, gateway):
         return _skip("amigo sin token pide otro enlace")
     await _answer(chat, {"respuesta": PENDING_DM}, reply_to, gateway)
     return _skip("amigo sin token")
+
+
+async def _member(event, source, gateway, text):
+    """A message in a member group that reached the hook: the bridge's own events, an exported chat, a voice note,
+    or something that calls Vinci."""
+    chat = str(getattr(source, "chat_id", "") or "")
+    sender = str(getattr(source, "user_id", "") or "")
+    kind = _kind(event)
+    if kind == "vinci_added":
+        task = asyncio.ensure_future(_greet(chat, sender, gateway))
+        _TASKS.add(task)
+        task.add_done_callback(_TASKS.discard)
+        return _skip("Vinci agregado a un grupo")
+    if kind == "vinci_removed":
+        await _run("groups", "removed", chat)
+        return _skip("Vinci sacado de un grupo")
+    who = str(getattr(source, "user_name", "") or "")
+    if kind == "vinci_history" or (kind == "document" and EXPORT_RE.search(str((getattr(event, "raw_message", None)
+                                                                                  or {}).get("fileName") or ""))):
+        path = text.split("] ", 1)[1] if kind == "vinci_history" else str((getattr(event, "media_urls", None) or [""])[0])
+        result = await _run("groups", "import", chat, path, "--by", who or _bare(sender), stdin="")
+        if result.get("respuesta"):
+            await _answer(chat, result, None, gateway)
+        if not result.get("turno"):
+            return _skip("historial que no se pudo leer")
+        await _to_groups(source, gateway)
+        return {"action": "rewrite", "text": result["turno"]}
+    audio_kind, audio = _audio(event)
+    if audio_kind:
+        heard = await _hear(audio)
+        if heard:
+            _journal({"at": datetime.now(timezone.utc).isoformat(), "chat": chat, "sender": sender, "name": who,
+                      "text": f"🎙️ {heard}", "kind": "audio", "id": f"{getattr(event, 'message_id', '')}:oido"})
+        raw = getattr(event, "raw_message", None) or {}
+        if _bare(raw.get("quotedParticipant")) not in _own_ids() and not CALLS_VINCI_RE.search(_plain(heard or "")):
+            return _skip("audio que no llama a Vinci")
+    if _strip_mention(text).startswith("/"):
+        return _skip("comando en un grupo de miembro")
+    await _to_groups(source, gateway)
+    return None
+
+
+async def _greet(chat, sender, gateway):
+    await asyncio.sleep(ADDED_WAIT)
+    try:
+        await _answer(chat, await _run("groups", "added", chat, "--by", _bare(sender)), None, gateway)
+    except Exception:
+        logger.exception("no pude saludar al grupo nuevo")
+
+
+_GROUP_ROUTE = []
+
+
+def _member_route(gateway, chat):
+    """A live route that sends a member group to the groups profile whoever writes. It goes in when the bridge hands
+    over the group's message (_wire_members), before Hermes routes and admits it: a message admitted under another
+    profile leaves the group's conversation with no human turn for a later vote or round to continue."""
+    key = f"grupo|{chat}"
+    try:
+        if gateway is None or key in _live(gateway) or MEMBER_PROFILE not in gateway.served_profile_names():
+            return
+        if not _GROUP_ROUTE:
+            from gateway.profile_routing import ProfileRoute
+
+            class GroupRoute(ProfileRoute):
+                @property
+                def specificity(self):  # above a sender's own route (user_id, 16): the group decides, not who writes
+                    return 64
+
+            _GROUP_ROUTE.append(GroupRoute)
+        _live(gateway)[key] = _GROUP_ROUTE[0](name=f"{LIVE_ROUTE}grupo", platform="whatsapp",
+                                              profile=MEMBER_PROFILE, chat_id=chat)
+        _set_routes(gateway, gateway.config.profile_routes)
+    except Exception:
+        logger.exception("no pude enrutar el grupo al perfil de los grupos")
+
+
+async def _to_groups(source, gateway):
+    """This message goes to the groups profile: a member group by its route (_member_route), a private chat by a
+    route for this sender. Hermes routed it before this hook, so a message that missed the route is moved here."""
+    sender = str(getattr(source, "user_id", "") or "")
+    chat = str(getattr(source, "chat_id", "") or "")
+    if gateway is None or not sender:
+        return
+    try:
+        if MEMBER_PROFILE not in gateway.served_profile_names():
+            await _serve_profiles(gateway)
+        if chat.endswith("@g.us"):
+            _member_route(gateway, chat)
+        elif sender not in _live(gateway) and MEMBER_PROFILE in gateway.served_profile_names():
+            from gateway.profile_routing import ProfileRoute
+            _live(gateway)[sender] = ProfileRoute(name=f"{LIVE_ROUTE}grupos", platform="whatsapp",
+                                                profile=MEMBER_PROFILE, user_id=sender)
+            _set_routes(gateway, gateway.config.profile_routes)
+        if getattr(source, "profile", None) != MEMBER_PROFILE:
+            from gateway.session_identity import clear_identity
+            clear_identity(source)
+            source.profile = MEMBER_PROFILE
+    except Exception:
+        logger.exception("no pude mandar el mensaje al perfil de los grupos")
 
 
 async def _command(text, senders, chat, reply_to, gateway, *, group=False):
@@ -725,8 +906,8 @@ async def _own_vinci(source, friend, gateway):
             return
         from gateway.profile_routing import ProfileRoute
         from gateway.session_identity import clear_identity
-        _LIVE_ROUTES[sender] = ProfileRoute(name=f"{LIVE_ROUTE}{friend.get('slug')}", platform="whatsapp",
-                                            profile=profile, user_id=sender)
+        _live(gateway)[sender] = ProfileRoute(name=f"{LIVE_ROUTE}{friend.get('slug')}", platform="whatsapp",
+                                              profile=profile, user_id=sender)
         _set_routes(gateway, gateway.config.profile_routes)
         clear_identity(source)  # drops what the boot routes resolved
         source.profile = profile
@@ -751,10 +932,12 @@ async def _serve_profiles(gateway):
 
 
 def _set_routes(gateway, base):
-    served = set(gateway.served_profile_names())
-    for sender in [s for s, route in _LIVE_ROUTES.items() if route.profile not in served]:
-        del _LIVE_ROUTES[sender]  # a friend removed since
-    routes = [r for r in base if not r.name.startswith(LIVE_ROUTE)] + list(_LIVE_ROUTES.values())
+    served, live = set(gateway.served_profile_names()), _live(gateway)
+    for sender in [s for s, route in live.items() if route.profile not in served]:
+        del live[sender]  # a friend removed since
+    for key in [k for k in live if k.startswith("grupo|") and not _member_group(k[6:])]:
+        del live[key]  # a group the captain turned on the ESPOL way
+    routes = [r for r in base if not r.name.startswith(LIVE_ROUTE)] + list(live.values())
     gateway.config.profile_routes = sorted(routes, key=lambda r: -r.specificity)  # Hermes takes the first match
 
 

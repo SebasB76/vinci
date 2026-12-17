@@ -94,6 +94,7 @@ VINCI_TOOLSETS = ["web", "memory", "session_search", "clarify", "skills", "mcp-v
 VINCI_BLOCKED = [t for t in BLOCKED_TOOLSETS if t not in VINCI_TOOLSETS]
 SUBJECT_TOOLSETS = ["memory", "session_search", "clarify", "skills", "mcp-materia", "vinci-paginas"]
 APPROVALS_DENY = ["*secrets.env*", "*CANVAS_TOKEN*", "*api/v1*"]
+FOREIGN_SKILLS = ["omarchy-app"]
 # Hermes tools (besides the MCP ones in herramientas.GUEST_TOOLS) someone in a WhatsApp group other than the
 # captain may use: the web and reading skills. Not memory or skill_manage: what a guest says must never become
 # something Vinci remembers or does for the captain. Not session_search: it reads the captain's private chats too.
@@ -321,7 +322,7 @@ class Setup:
                                   "cron": [t for t in toolsets if t not in ("clarify", "session_search", "tts")]},
             "agent": {"disabled_toolsets": blocked},
             "tools": {"tool_search": {"enabled": "off"}},
-            "skills": {"auto_load": [skill], "project_discovery": False},
+            "skills": {"auto_load": [skill], "project_discovery": False, "disabled": FOREIGN_SKILLS},
             # Hermes' own default is half the model's window. The fixed prompt and the tools already weigh ~40K
             # and a summary frees only 10-20K, so a low trigger summarizes again every question or two.
             "compression": {"threshold_tokens": self.cfg.summarize_at_tokens},

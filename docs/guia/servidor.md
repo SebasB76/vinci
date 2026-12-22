@@ -165,3 +165,22 @@ como servicio. Vinci no abre puertos, así que el router no cambia. Para entrar 
 
 Si el disco de la laptop está cifrado, pide su clave en cada arranque: después de un corte de luz, Vinci espera
 a que alguien la escriba en la laptop.
+
+Comandos para el día a día en esa instalación, desde la carpeta del repo:
+
+```bash
+./setup.sh                                 # instala o actualiza perfiles, crons y `aula`; manda un mensaje de prueba
+./setup.sh --skip-deps --sin-pruebas       # lo mismo, sin tocar .venv ni llamar a Canvas o Telegram
+.venv/bin/espol-bot doctor                 # sondeo, lectura del aula y cadena del token (solo lee)
+.venv/bin/espol-bot mantenimiento --todos  # una renovación: la tuya y luego la de cada amigo
+.venv/bin/espol-bot sondeo --todos         # una revisión del aula, igual (también `resumen --todos`)
+.venv/bin/espol-bot ocr --segundos 180     # lee las páginas escaneadas que esperan
+.venv/bin/espol-bot album-regalo "<motivo>"  # un sobre de regalo para todos (`--para <amigo>`: solo para esa persona)
+.venv/bin/espol-bot academico              # qué tiene la copia del Académico (solo lee)
+.venv/bin/espol-bot calendario-espol       # lee ya el calendario oficial de ESPOL: los próximos 60 días
+systemctl --user status vinci-panel        # el panel, en 127.0.0.1:8787
+hermes gateway status                      # también: start, stop, restart
+vinci cron list                            # la revisión, la renovación y el resumen de las 07:00
+tail -f ~/.hermes/logs/gateway.log         # registro del gateway
+tail -f ~/.local/share/espol-academic-bot/bot.log   # registro del sondeo, el horario y los botones
+```

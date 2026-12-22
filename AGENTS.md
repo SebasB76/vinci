@@ -6,53 +6,40 @@ Vinci is an ESPOL academic assistant on WhatsApp, built on Hermes Agent and the 
 (aulavirtual). It has one maintainer, called "the captain" in code and docs. It is a side project: shipping speed
 beats ceremony, and a bug found later is fixed in a new session.
 
-How it works today:
+## Status (2026-12-21)
+
+- **Vinci is not deployed.** Its Coolify app, volume and WhatsApp number went to Comadre on 2026-12-04 and to Anton
+  (`SebasB76/anton`) on 2026-12-07. Pressing Redeploy there, or changing that app's source, touches Anton.
+- `vinci-check remote`, `say`, `smoke` and `eval` have no live Vinci to reach, and nothing renews the Canvas tokens.
+- Vinci's data was moved aside in that volume, under `/opt/data/legacy-<date>/`, and not deleted.
+- Bringing Vinci back is the captain's decision. It needs its own app, volume and number (`docs/guia/servidor.md`).
+- The captain's PC only keeps a dev checkout: its Vinci profiles are parked in `~/.hermes/vinci-en-servidor/`.
+- `docs/` is published on GitHub Pages and `relay/` on Cloudflare Workers.
+
+## How it works when deployed
 
 - Each student has their own Vinci: the captain's `vinci` Hermes profile, plus one `amigo-<name>` profile per
-  friend (open signup, up to `cupo_amigos`). One chat holds every subject, with a notebook per subject and the
-  brief before each class. There is no bot or agent per subject.
-- One container on Coolify runs one Hermes gateway for all those profiles. One process (`vinci-mcp`) serves every
-  profile's MCP tools, each request in a forked child that sees only that profile's data.
-- Polls, the 07:00 summary, OCR and Canvas token renewal run as s6 services outside the gateway, without the model.
-- Telegram, with one `vinci-<code>` bot per subject, was the original design. It is parked, not deleted:
-  `[channels] telegram = true` brings it back.
-
-## Status (2026-11-04)
-
-- Live: the Docker image (`Dockerfile`, `deploy/`) on Coolify, since 2026-10-27, on DeepSeek (`VINCI_PROVIDER`,
-  `VINCI_MODEL` and `DEEPSEEK_API_KEY` in Coolify's variables). One container, one Hermes gateway for `vinci` and one
-  `amigo-<name>` profile per friend; all its state lives in the volume `/opt/data` (`docs/guia/servidor.md`). Coolify
-  builds `main` only when someone presses **Redeploy**: no webhook, and its CLI here has no valid token.
-- Off: the old laptop `vinci-server` (offline since 2026-10-19). The captain's PC only keeps a dev checkout: its
-  Vinci profiles are parked in `~/.hermes/vinci-en-servidor/`, so never start a gateway with them there.
-- Live: WhatsApp is the only channel (`[channels] telegram = false`): Vinci, on a separate number through
-  Hermes's unofficial bridge, keeps every subject in one chat, with its notebook and the brief before each class.
-  Telegram is off, not deleted: the `vinci-<code>` subject bot profiles are parked (`gateway.parked`), and
-  `telegram = true` brings them and `vinci_espol_bot` back.
-- Live: `docs/token/`, `docs/dashboard/`, `docs/academico/`, `docs/notas/`, `docs/album/` and `docs/repaso/` on GitHub
-  Pages; `relay/` on Cloudflare Workers.
-- Live: Canvas token renewal runs outside the gateway, as the s6 service `vinci-mantenimiento`
-  (`maintenance_service.py`): every 10 min, the captain and then each active friend, one at a time, so a frozen
-  gateway no longer cuts the chains. `VINCI_MAINTENANCE_SERVICE` (set in the `Dockerfile`) drops the
-  `*-mantenimiento` Hermes crons; a PC install keeps them. A friend whose chain is cut is renewed only once an hour.
-- Live: the polls and the 07:00 summary run outside the gateway too, as the s6 service `vinci-sondeo`
-  (`poll_service.py`): at each poll slot the captain and then each active friend, one at a time, each with 10 min at
-  most; then each one's OCR (`espol-bot ocr`, 3 min at most) in the time left before the next slot. A friend whose
-  Canvas token was refused is skipped (poll and OCR) until a new one arrives; the 07:00 summary still reaches them. A pass also runs 3 min after each start, and right away when the last one ran past its slot. `VINCI_POLL_SERVICE` drops the `*-sondeo` and `*-resumen` crons. Each Vinci service has
-  a raised `oom_score_adj`, so at the memory limit the kernel kills a poll before the gateway.
-- The admin panel (`espol-bot panel`, `docs/guia/panel.md`) runs in the container as the s6 service `vinci-panel` on
-  port 8787; Coolify's proxy publishes it on the app's domain, and it answers only the `PANEL_KEY` link. The
-  captain's maintenance runs the watchdog (`src/espol_bot/watch.py`): a WhatsApp message to him when any Vinci breaks.
-- The container serves every profile's MCP tools from one process, the s6 service `vinci-mcp` (`espol-bot mcp-http`,
-  127.0.0.1:8788, `VINCI_MCP_URL`): each profile's config.yaml reaches `/mcp/<profile>` with its own token
-  (`<profile>/vinci-mcp.json`), and each request runs in a forked child with that profile's env only. `setup.sh` on a
-  PC keeps one stdio `espol-bot mcp` per profile.
-- Live: `vinci-check remote` (`src/espol_bot/remote.py`) reaches the container from the PC through the panel's
-  `/agente/` routes (`agent_api.py`), with its own signed `AGENT_KEY`: logs, errors, turns, shell commands as
-  `hermes`, files under `/opt/data`. A live bug starts there (`control-vinci` skill), not with the captain pasting
-  Terminal output. The Coolify API stays off for the whole instance (TAWS), so Redeploy is still his button.
+  friend. One WhatsApp chat holds every subject, with a notebook per subject and the brief before each class. There
+  is no bot or agent per subject.
 - Open signup (`[channels] inscripcion_abierta`): anyone who writes Vinci privately gets the token link and becomes a
   friend once it arrives, up to `cupo_amigos`.
+- One container on Coolify runs one Hermes gateway for all those profiles, through Hermes's unofficial WhatsApp
+  bridge, on DeepSeek (`VINCI_PROVIDER`, `VINCI_MODEL` and `DEEPSEEK_API_KEY` in Coolify's variables). Its state lives
+  in the volume `/opt/data`. Coolify builds `main` only on **Redeploy**: no webhook, and its API stays off.
+- Telegram, with one `vinci-<code>` bot per subject, was the original design. It is parked, not deleted
+  (`gateway.parked`): `[channels] telegram = true` brings it back.
+- What runs outside the gateway, as s6 services and without the model:
+
+| Service | What it does |
+|---|---|
+| `vinci-mantenimiento` (`maintenance_service.py`) | Canvas token renewal every 10 min, the captain and then each active friend, one at a time; a friend whose chain is cut, once an hour. The captain's pass runs the watchdog (`watch.py`) |
+| `vinci-sondeo` (`poll_service.py`) | the polls (10 min at most each), then OCR (3 min at most) in the time left, and the 07:00 summary. A friend whose token was refused gets only the summary. It also runs 3 min after each start |
+| `vinci-mcp` (`espol-bot mcp-http`, 127.0.0.1:8788) | every profile's MCP tools, with one token per profile; each request runs in a forked child that sees only that profile's data |
+| `vinci-panel` (`espol-bot panel`, port 8787) | the admin panel, behind the `PANEL_KEY` link (`docs/guia/panel.md`), and the `/agente/` routes that `vinci-check remote` uses with its own `AGENT_KEY` |
+
+- `VINCI_MAINTENANCE_SERVICE` and `VINCI_POLL_SERVICE` drop the Hermes crons those services replace. A PC install
+  keeps the crons, and one stdio `espol-bot mcp` per profile.
+- Each service has a raised `oom_score_adj`, so at the memory limit the kernel kills a poll before the gateway.
 - The semester ends on 2027-01-15 (`semester_end` in `config.toml`).
 
 ## Where to start
@@ -74,7 +61,9 @@ These are entry points. Follow references anywhere the task leads.
 
 ## Done means
 
-Do steps 3 to 6 without asking. A PR is not done until the bots run it.
+Do steps 1 to 3 without asking. While Vinci is not deployed (see Status), a PR is done once it is merged: skip steps 4
+to 7 and say that the change was not run live. Once Vinci is live again, do steps 4 to 6 too: a PR is not done until
+the bots run it.
 
 1. Run `gh pr list` first: the PR may already exist. Run `python3 scripts/docs_check.py` and
    fix what it flags (see "Keep docs in sync"). Then open a PR against `main` with a
@@ -95,8 +84,8 @@ Do steps 3 to 6 without asking. A PR is not done until the bots run it.
 
 Each of these breaks the live bots or leaks the captain's data. Do the safe thing instead.
 
-1. **Deploying a branch.** The live install is the Coolify container, built from `main`: never deploy a branch
-   there. Merge to `main`, then ask for **Redeploy**.
+1. **Deploying a branch.** A live install is a Coolify container built from `main`: never deploy a branch
+   there. Vinci's old app runs Anton now, so do not ask for a **Redeploy** there (see Status).
 2. **Running Vinci on the PC.** On the PC, work in a git worktree of `~/Projects/espol-academic-bot`. Never run
    `setup.sh` there, and never start a gateway with the profiles parked in `~/.hermes/vinci-en-servidor/`.
 3. **Leaking a secret.** Never print or copy `secrets.env`, `~/.local/share/tg-user/credentials.env` or
@@ -117,8 +106,8 @@ Each of these breaks the live bots or leaks the captain's data. Do the safe thin
 - E2E (five tests in parallel, about 6 minutes): never run it at the start of a session or to
   "check the baseline". A failed test leaves `artifacts/e2e/fallo-<test>.md` (the error, the last
   WhatsApp messages and model turns, the gateway log): read it before rerunning anything. Skip it for small changes (copy, `SOUL.md`, `config.toml`, about 50 lines). For a
-  behavior change, run it once at the end, and never rerun it for a one-line fix. The captain
-  asked for this 12 times, so `tests/conftest.py` enforces it: it refuses a run with no change against `main`, one whose
+  behavior change, run it once at the end, and never rerun it for a one-line fix. `tests/conftest.py`
+  enforces this: it refuses a run with no change against `main`, one whose
   changes are all files the E2E never reads (guides, `.md` outside `hermes/`, images, `.claude/`, `scripts/`), a
   rerun with nothing changed, and a rerun after 3 changed lines or fewer. When it refuses, do not work around it. Only the captain overrides it, with
   `E2E_FORCE="<reason>" uv run pytest`. `docs/guia/contribuir.md` is for outside contributors.
@@ -167,9 +156,10 @@ with `Docs:` and lists what it updated, or says why nothing needed it.
 
 ## Commands
 
-The `vinci-check remote` lines run on the PC (`.venv/bin/`, after `vinci-check remote login`). The commands from `./setup.sh` down to `tail -f` are for an install like the old `vinci-server`. In the Coolify
-container's Terminal, run `espol-bot`, `vinci-check` and `hermes` as they are (they run as the `hermes` user), and the data lives
-under `/opt/data` (`docs/guia/servidor.md`).
+The `vinci-check` lines need a live Vinci (see Status) and run on the PC (`.venv/bin/`, after `vinci-check remote
+login`). In the container's Terminal, run `espol-bot`, `vinci-check` and `hermes` as they are, as the `hermes` user, with
+the data under `/opt/data`. The commands of an install without Docker are in `docs/guia/servidor.md`, «En una laptop
+vieja en casa, sin Docker».
 
 ```bash
 vinci-check remote status                 # from the PC: the live container's health (also errors, logs, turns, run)
@@ -179,30 +169,16 @@ vinci-check remote quality                # each Vinci in numbers: answer time, 
 vinci-check remote run --timeout 3000 vinci-check eval   # 33 questions to the real model, checked by rule (real tokens)
 uv sync                                   # dependencies, dev included
 uv run pytest                             # the E2E: 5 tests in parallel (fake Canvas and WhatsApp, real Hermes)
-./setup.sh                                # install or update profiles, crons, `aula`; sends a test message
-./setup.sh --skip-deps --sin-pruebas      # same, without touching .venv or calling Canvas/Telegram
-.venv/bin/espol-bot doctor                # poller, Canvas sync and token chain (read-only)
-.venv/bin/espol-bot mantenimiento --todos # one renewal pass: the captain, then each friend (the s6 service's loop)
-.venv/bin/espol-bot sondeo --todos       # one poll pass the same way (also `resumen --todos`; vinci-sondeo's loop)
-.venv/bin/espol-bot ocr --segundos 180    # read this Vinci's waiting scanned pages (vinci-sondeo runs it after the polls)
-.venv/bin/espol-bot album-regalo "<motivo>" # a gift pack for the captain and every friend (`--para <friend>`: only them)
-.venv/bin/espol-bot academico             # what the Académico copy holds (read-only)
-.venv/bin/espol-bot calendario-espol      # read ESPOL's official calendar page now; list the next 60 days
-systemctl --user status vinci-panel      # the admin panel on 127.0.0.1:8787 (`tailscale serve status`)
 .venv/bin/espol-bot --help                # every subcommand; most are called by the plugins
 .venv/bin/vinci-check smoke               # status, /estado, both pages (and /start to each subject bot with Telegram)
 .venv/bin/vinci-check say "<text>"        # a message to Vinci in the captain's WhatsApp chat, and its reply
 .venv/bin/vinci-check --help              # chat, press, whatsapp, page… (see the control-vinci skill)
 python3 scripts/docs_check.py             # code changed without its docs, before a PR
 uvx ruff check .                          # lint, bugs only (undefined names, unused imports); CI blocks on it
-hermes gateway status                     # also: start, stop, restart
-vinci cron list                           # Vinci's poll, maintenance and 07:00 summary
-tail -f ~/.hermes/logs/gateway.log        # gateway log
-tail -f ~/.local/share/espol-academic-bot/bot.log   # poller, schedule and buttons log
 cd relay && npx wrangler deploy           # redeploy the relay Worker
 ```
 
-Data lives in `~/.local/share/espol-academic-bot/` (`espol.db`, materials, notebooks).
+On a PC install, data lives in `~/.local/share/espol-academic-bot/` (`espol.db`, materials, notebooks).
 Each bot's memory lives in its Hermes profile under `~/.hermes/profiles/`.
 
 ## Architecture
@@ -219,7 +195,7 @@ Each bot's memory lives in its Hermes profile under `~/.hermes/profiles/`.
 - `hermes/`: profile templates (personality, skills, quizzes), plugins and the WhatsApp bridge patch.
 - `docs/token/`, `docs/dashboard/`, `docs/academico/`: static pages on GitHub Pages; they store nothing.
 - `docs/guia/`: the user guides the README links to.
-- `relay/`: Cloudflare Worker that passes encrypted webview results back to the laptop.
+- `relay/`: Cloudflare Worker that passes encrypted webview results back to Vinci.
 - `tests/e2e/`: the E2E with its fake servers, Hermes harness and fixtures.
 - `scripts/`: repo maintenance (`docs_check.py`, `render_screens.sh` for the README demo and the invitation video).
 - `.github/workflows/checks.yml`: CI on every PR, `ruff` and the docs check.
